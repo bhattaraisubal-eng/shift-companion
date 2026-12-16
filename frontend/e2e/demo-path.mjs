@@ -41,14 +41,18 @@ const click = (scope, label) => page.evaluate((sc, l) => {
   if (!b) throw new Error(`no button ${l}`)
   b.click()
 }, scope, label)
+const openSection = (name) => page.evaluate((n) => {
+  const b = document.querySelector(`aside button[aria-label="${n} section"]`)
+  if (b.getAttribute('aria-expanded') !== 'true') b.click()
+}, name)
 const toggleMoving = () => page.click('aside input[type=checkbox]')
 const spoken = () => page.evaluate(() => window.__voice.spoken.slice())
 const micOpen = (timeout = 30000) => page.waitForFunction(() => window.__voice.listening(), { timeout })
 const say = (t) => page.evaluate((x) => window.__voice.say(x), t)
-const shot = async (name) => {
+const shot = async (name, sel = '.phone') => {
   if (!shotsDir) return
   await new Promise((r) => setTimeout(r, 400))
-  await (await page.$('.phone')).screenshot({ path: `${shotsDir}/${name}.png` })
+  await (await page.$(sel)).screenshot({ path: `${shotsDir}/${name}.png` })
 }
 
 console.log('Demo path')
@@ -225,6 +229,7 @@ await step('plan a shift: busiest hours on past Saturdays (not a forecast)', asy
 })
 
 await step('AI outage: rule-based backup answer, still grounded, clearly labelled', async () => {
+  await openSection('Assistant')
   await page.evaluate(() => [...document.querySelectorAll('aside label')].find((l) => l.innerText.includes('Simulate AI outage')).querySelector('input').click())
   await click('.phone', 'Back')
   await click('.phone', 'Back')
@@ -241,12 +246,14 @@ await step('AI outage: rule-based backup answer, still grounded, clearly labelle
 })
 
 await step('metrics: the demo run is counted in the event log', async () => {
+  await openSection('Metrics')
   const aside = await page.evaluate(() => document.querySelector('aside').innerText)
   const ev = await page.evaluate(() => JSON.parse(localStorage.getItem('shift-companion-events') ?? '[]').map((e) => e.name))
   for (const n of ['tip_shown', 'tip_dismissed', 'ask', 'confirm', 'route_started', 'break_shown', 'trip_opened', 'feedback_saved']) {
     expect(ev.includes(n), `missing event ${n}`)
   }
-  expect(aside.includes('METRICS · THIS DEVICE') || aside.includes('Metrics · this device'), 'metrics panel')
+  expect(aside.includes('Tip accepted / dismissed') && aside.includes('Clear metrics'), 'metrics panel')
+  await shot('8-demo-controls-metrics', 'aside')
 })
 
 await step('no page errors', async () => {

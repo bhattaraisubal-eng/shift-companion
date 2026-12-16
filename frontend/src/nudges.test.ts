@@ -87,3 +87,11 @@ describe('metrics summary', () => {
     expect(summarize([]).tipAcceptRate).toBeNull()
   })
 })
+
+describe('metrics: tip impressions', () => {
+  it('counts a tip once per surface, however often the map re-shows it', () => {
+    const e = (props: Record<string, unknown>) => ({ name: 'tip_shown' as const, props, at: 0 })
+    const m = summarize([e({ key: 'a', surface: 'map' }), e({ key: 'a', surface: 'map' }), e({ key: 'a', surface: 'voice' }), e({ key: 'b', surface: 'map' })])
+    expect(m.tipsShown).toBe(3)
+  })
+})

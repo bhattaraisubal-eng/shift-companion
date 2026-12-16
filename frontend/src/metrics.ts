@@ -55,9 +55,11 @@ function median(xs: number[]): number | null {
 /** The numbers the experiment plan tracks. Rates are null until there is something to divide. */
 export function summarize(events: LoggedEvent[]) {
   const by = (n: EventName) => events.filter((e) => e.name === n)
-  const shown = by('tip_shown')
-  const accepted = by('tip_accepted')
-  const dismissed = by('tip_dismissed')
+  // A tip counts once per place it appeared (map card or spoken), however often the map re-shows it.
+  const once = (xs: LoggedEvent[]) => [...new Map(xs.map((e) => [`${e.props.key}|${e.props.surface}`, e])).values()]
+  const shown = once(by('tip_shown'))
+  const accepted = once(by('tip_accepted'))
+  const dismissed = once(by('tip_dismissed'))
   const asks = by('ask')
   const modelAsks = asks.filter((e) => e.props.mode === 'model' && !e.props.cached)
   const confirms = by('confirm')
