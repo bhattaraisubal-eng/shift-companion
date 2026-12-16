@@ -2,11 +2,13 @@
 import { useState } from 'react'
 import { Mic, Send } from './Icons'
 
-export default function AskBar({ onAsk, onMic, busy, listening = false }: {
+export default function AskBar({ onAsk, onMic, busy, listening = false, interim = '', micAvailable = true }: {
   onAsk: (q: string) => void
   onMic: () => void
   busy: boolean
   listening?: boolean
+  interim?: string
+  micAvailable?: boolean
 }) {
   const [text, setText] = useState('')
   const submit = () => {
@@ -23,7 +25,7 @@ export default function AskBar({ onAsk, onMic, busy, listening = false }: {
       <input
         value={text}
         onChange={(e) => setText(e.target.value)}
-        placeholder={listening ? 'Listening…' : 'Ask anything, or tap to talk'}
+        placeholder={listening ? (interim || 'Listening…') : micAvailable ? 'Ask anything, or tap to talk' : 'Ask anything'}
         aria-label="Ask Companion"
         style={{ flex: 1, minWidth: 0, background: 'transparent', border: 0, outline: 'none', color: 'var(--text)', fontSize: 14, fontFamily: 'inherit', height: 44 }}
       />
@@ -33,8 +35,8 @@ export default function AskBar({ onAsk, onMic, busy, listening = false }: {
           <Send />
         </button>
       )}
-      <button type="button" aria-label="Talk to Companion" onClick={onMic}
-        style={{ width: 56, height: 56, borderRadius: '50%', border: 0, background: listening ? '#7FDCC2' : 'var(--accent)', color: 'var(--on-accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flex: 'none' }}>
+      <button type="button" aria-label={listening ? 'Stop listening' : 'Talk to Companion'} onClick={onMic} disabled={!micAvailable}
+        style={{ width: 56, height: 56, borderRadius: '50%', border: 0, background: listening ? '#7FDCC2' : 'var(--accent)', color: 'var(--on-accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flex: 'none', opacity: micAvailable ? 1 : 0.4 }}>
         <Mic />
       </button>
     </form>

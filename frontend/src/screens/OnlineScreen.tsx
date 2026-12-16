@@ -7,13 +7,18 @@ import { Chevron } from '../components/Icons'
 import MapView from '../components/MapView'
 import { minutesBetween, money } from '../format'
 import { DISMISS_MINUTES, useApp } from '../state'
+import type { VoiceState } from '../voice/useVoice'
 
 const pill: React.CSSProperties = {
   background: 'var(--surface)', borderRadius: 999, padding: '10px 16px', fontSize: 14, fontWeight: 600,
   display: 'flex', alignItems: 'center', gap: 8, border: 0, color: 'var(--text)', fontFamily: 'inherit',
 }
 
-export default function OnlineScreen({ onMic, listening }: { onMic: () => void; listening: boolean }) {
+export default function OnlineScreen({ voice, micRef }: {
+  voice: VoiceState
+  /** App's Space-bar push-to-talk calls this screen's mic handler */
+  micRef: React.MutableRefObject<() => void>
+}) {
   const { s, dispatch } = useApp()
   const [state, setState] = useState<ShiftState | null>(null)
   const [layer, setLayer] = useState<MapLayer | null>(null)
@@ -35,15 +40,23 @@ export default function OnlineScreen({ onMic, listening }: { onMic: () => void; 
     return !at || minutesBetween(at, s.now) >= DISMISS_MINUTES
   }) ?? null, [tips, s.dismissed, s.now])
 
-  async function onAsk(q: string) {
+  // Voice in, voice out: a spoken question gets a spoken answer; a typed one doesn't.
+  async function onAsk(q: string, spoken = false) {
     setAsk({ q, result: null, pending: true, error: null })
     try {
       const result = await api.ask({ question: q, now: s.now, driver_id: s.driverId, moving: false, screen: 'map' })
       setAsk({ q, result, pending: false, error: null })
+      if (spoken) voice.speak(result.answer)
     } catch (e) {
       setAsk({ q, result: null, pending: false, error: String((e as Error).message) })
     }
   }
+
+  const onMic = () => {
+    if (voice.listening) { voice.stop(); return }
+    voice.listen((q) => onAsk(q, true))
+  }
+  micRef.current = onMic
 
   const target = s.route
     ? { id: s.route.zone_id, label: `Route · ${s.route.zone}` }
@@ -96,7 +109,9 @@ export default function OnlineScreen({ onMic, listening }: { onMic: () => void; 
             onDismiss={() => dispatch({ type: 'dismiss', key: tip.key })}
           />
         ) : null}
-        <AskBar onAsk={onAsk} onMic={onMic} busy={!!ask?.pending} listening={listening} />
+        {voice.error && <div style={{ fontSize: 13, color: 'var(--warning)', padding: '0 8px' }}>{voice.error}</div>}
+        <AskBar onAsk={(q) => onAsk(q)} onMic={onMic} busy={!!ask?.pending} listening={voice.listening}
+          interim={voice.interim} micAvailable={voice.canListen} />
       </div>
     </div>
   )

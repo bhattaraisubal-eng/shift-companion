@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { api, type AskResult, type Driver } from '../api'
 import { dayClock, isoMinutes } from '../format'
 import { DEFAULT_DRIVER, DEFAULT_NOW, useApp } from '../state'
+import type { VoiceState } from '../voice/useVoice'
 
 const box: React.CSSProperties = {
   width: 300, background: '#14171D', border: '1px solid var(--border)', borderRadius: 16, padding: 16,
@@ -27,7 +28,7 @@ function demoTimeFor(d: Driver): string {
   return isoMinutes(new Date((a + b) / 2))
 }
 
-export default function DevPanel({ onSay }: { onSay: (text: string) => void }) {
+export default function DevPanel({ onSay, voice }: { onSay: (text: string) => void; voice: VoiceState }) {
   const { s, dispatch } = useApp()
   const [open, setOpen] = useState(true)
   const [drivers, setDrivers] = useState<Driver[]>([])
@@ -82,12 +83,26 @@ export default function DevPanel({ onSay }: { onSay: (text: string) => void }) {
         <span><strong>Vehicle moving</strong> <span style={{ color: 'var(--text-2)' }}>(voice-only driving mode)</span></span>
       </label>
 
-      <form style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
-        onSubmit={(e) => { e.preventDefault(); if (say.trim()) { onSay(say.trim()); setSay('') } }}>
-        <span style={label}>Say (simulates speech)</span>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <span style={label}>Voice</span>
+        <div style={{ color: 'var(--text-2)', lineHeight: 1.45 }}>
+          Mic: {voice.canListen ? 'ready' : 'not available (use Chrome)'} · Speech out: {voice.canSpeak ? 'ready' : 'not available'}
+          <br />Tap the mic or press <strong style={{ color: 'var(--text)' }}>Space</strong> to talk.
+        </div>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
+          <input type="checkbox" checked={voice.muted} onChange={(e) => voice.setMuted(e.target.checked)}
+            style={{ width: 18, height: 18, accentColor: '#4CC9A6' }} />
+          Mute spoken answers
+        </label>
+      </div>
+
+      <form style={{ display: 'flex', flexDirection: 'column', gap: 6, opacity: s.moving ? 1 : 0.5 }}
+        onSubmit={(e) => { e.preventDefault(); if (s.moving && say.trim()) { onSay(say.trim()); setSay('') } }}>
+        <span style={label}>Say instead of speaking (driving mode)</span>
         <div style={{ display: 'flex', gap: 6 }}>
-          <input style={{ ...input, flex: 1 }} value={say} onChange={(e) => setSay(e.target.value)} placeholder="Where's busiest in the next hour?" />
-          <button style={btn} type="submit">Say</button>
+          <input style={{ ...input, flex: 1 }} value={say} onChange={(e) => setSay(e.target.value)} disabled={!s.moving}
+            placeholder={s.moving ? "Where's busiest in the next hour?" : 'Turn on Vehicle moving first'} />
+          <button style={btn} type="submit" disabled={!s.moving}>Say</button>
         </div>
       </form>
 

@@ -27,7 +27,7 @@ function Bars({ active }: { active: boolean }) {
   )
 }
 
-export default function DrivingScreen({ view, listening, speaking, onMic, micAvailable, micHint }: {
+export default function DrivingScreen({ view, listening, speaking, onMic, micAvailable, micHint, interim, voiceError }: {
   view: DrivingView
   listening: boolean
   speaking: boolean
@@ -35,10 +35,13 @@ export default function DrivingScreen({ view, listening, speaking, onMic, micAva
   micAvailable: boolean
   /** shown instead of the status line when the mic is unavailable */
   micHint: string
+  /** live transcript while the driver speaks */
+  interim: string
+  voiceError: string | null
 }) {
   const { question, result, pending, error, confirming, notice } = view
   const [head, rest] = result ? splitHeadline(result.answer) : ['', '']
-  const status = listening ? 'Listening…' : pending ? 'Checking the data…' : speaking ? 'Speaking…' : confirming ? 'Tap and say “yes” or “no”' : 'Tap to talk'
+  const status = voiceError ?? (listening ? 'Listening…' : pending ? 'Checking the data…' : speaking ? 'Speaking…' : confirming ? 'Tap and say “yes” or “no”' : 'Tap to talk or press Space')
 
   return (
     <div className="phone" style={{ padding: '24px 20px 28px', gap: 20 }}>
@@ -49,7 +52,12 @@ export default function DrivingScreen({ view, listening, speaking, onMic, micAva
         <div style={{ fontSize: 13, color: 'var(--text-2)' }}>Voice only while moving</div>
       </div>
 
-      {question ? (
+      {listening && interim ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 24 }}>
+          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-2)', letterSpacing: '0.04em', textTransform: 'uppercase' }}>Hearing</div>
+          <div style={{ fontSize: 22, lineHeight: 1.35, color: 'var(--text-2)' }}>“{interim}”</div>
+        </div>
+      ) : question ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 24 }}>
           <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-2)', letterSpacing: '0.04em', textTransform: 'uppercase' }}>You asked</div>
           <div style={{ fontSize: 22, lineHeight: 1.35, color: '#C9CED8' }}>“{question}”</div>
@@ -91,7 +99,7 @@ export default function DrivingScreen({ view, listening, speaking, onMic, micAva
 
       <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18 }}>
         <Bars active={listening || speaking} />
-        <div style={{ fontSize: 15, color: 'var(--text-2)' }}>{micAvailable ? status : micHint}</div>
+        <div style={{ fontSize: 15, color: voiceError ? 'var(--warning)' : 'var(--text-2)', textAlign: 'center' }}>{micAvailable ? status : micHint}</div>
         <button aria-label={listening ? 'Stop listening' : 'Talk to Companion'} onClick={onMic} disabled={!micAvailable}
           style={{ width: 80, height: 80, borderRadius: '50%', border: 0, background: listening ? '#7FDCC2' : 'var(--accent)', color: 'var(--on-accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', opacity: micAvailable ? 1 : 0.4 }}>
           <Mic size={30} />
