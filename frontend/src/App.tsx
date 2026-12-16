@@ -1,40 +1,44 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect } from 'react'
+import DevPanel from './components/DevPanel'
+import { useDrivingConversation } from './driving'
+import DrivingScreen from './screens/DrivingScreen'
+import OnlineScreen from './screens/OnlineScreen'
+import TripScreen from './screens/TripScreen'
+import { AppStateProvider, useApp } from './state'
 
-type Health = { status: string; data_files: string[] }
+function Shell() {
+  const { s } = useApp()
+  // Voice arrives in Phase 5; until then speech is simulated from the demo panel.
+  const speak = useCallback((_text: string) => {}, [])
+  const driving = useDrivingConversation(speak)
 
-export default function App() {
-  const [health, setHealth] = useState<Health | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  // Leaving driving mode clears the voice conversation.
+  useEffect(() => { if (!s.moving) driving.reset() }, [s.moving]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    fetch('/api/health')
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then(setHealth)
-      .catch((e) => setError(String(e)))
-  }, [])
+  const screen = s.moving ? (
+    <DrivingScreen view={driving.view} listening={false} speaking={false} onMic={() => {}}
+      micAvailable={false} micHint="Use “Say” in demo controls (voice comes next)" />
+  ) : s.screen === 'trip' ? (
+    <TripScreen />
+  ) : (
+    <OnlineScreen onMic={() => {}} listening={false} />
+  )
+
+  // ?bare=1 shows only the phone (for screenshots).
+  if (new URLSearchParams(location.search).has('bare')) return screen
 
   return (
-    <div className="phone" style={{ padding: 24, gap: 12 }}>
-      <h1 style={{ fontSize: 22, margin: 0 }}>Shift Companion</h1>
-      <p style={{ color: 'var(--text-2)', margin: 0 }}>Phase 1 skeleton</p>
-      <div
-        style={{
-          background: 'var(--surface)',
-          border: '1px solid var(--border)',
-          borderRadius: 'var(--r-card)',
-          padding: 16,
-          fontSize: 14,
-        }}
-      >
-        {error && <span style={{ color: 'var(--warning)' }}>Backend not reachable: {error}</span>}
-        {!error && !health && <span>Checking backend…</span>}
-        {health && (
-          <>
-            <div style={{ color: 'var(--accent)', fontWeight: 600 }}>Backend: {health.status}</div>
-            <div style={{ color: 'var(--text-2)', marginTop: 8 }}>{health.data_files.join(' · ')}</div>
-          </>
-        )}
-      </div>
+    <div style={{ display: 'flex', gap: 24, padding: 24, alignItems: 'flex-start' }}>
+      {screen}
+      <DevPanel onSay={driving.handleUtterance} />
     </div>
+  )
+}
+
+export default function App() {
+  return (
+    <AppStateProvider>
+      <Shell />
+    </AppStateProvider>
   )
 }

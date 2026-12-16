@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import math
 from datetime import date, datetime, timedelta
+from functools import lru_cache
 
 from .db import query
 
@@ -70,6 +71,7 @@ def _check_hour(hour: int) -> int:
     return hour
 
 
+@lru_cache(maxsize=1)
 def _zones() -> dict[int, dict]:
     return {r["LocationID"]: r for r in query("SELECT * FROM zones")}
 
@@ -85,7 +87,8 @@ def _haversine_mi(a: dict, b: dict) -> float:
     return 3958.8 * 2 * math.asin(math.sqrt(h))
 
 
-def _past_dates(weekday: str, before: date | None) -> list[date]:
+@lru_cache(maxsize=256)
+def _past_dates(weekday: str, before: date | None) -> tuple[date, ...]:
     """Calendar dates in the data that fall on `weekday`, strictly before `before`."""
     rows = query(
         """
@@ -95,9 +98,10 @@ def _past_dates(weekday: str, before: date | None) -> list[date]:
         """,
         [weekday, before, before],
     )
-    return [r["d"] for r in rows]
+    return tuple(r["d"] for r in rows)
 
 
+@lru_cache(maxsize=512)
 def _median_speed_mph(weekday: str, hour: int, before: date | None) -> float:
     """Typical street speed at this weekday/hour, from past trips' miles and duration."""
     r = query(
@@ -307,7 +311,7 @@ def upcoming_events(
 
         dates = [d for d in _past_dates(weekday, now.date()) if not overlaps_event(d)]
 
-        def window_pickups(zid: int, days: list[date]) -> list[int]:
+        def window_pickups(zid: int, days) -> list[int]:
             res = []
             for d in days:
                 w0 = datetime.combine(d, datetime.min.time()) + timedelta(minutes=start_min)
@@ -461,9 +465,18 @@ def explain_trip_pay(driver_id: str, trip_index: int = -1, now: str | datetime |
             "est_time_pay": d("est_time_pay"),
             "est_distance_pay": d("est_distance_pay"),
         }
+    mins = sum(t["trip_time"] for t in done) / 60
+    shift_so_far = {
+        "trips": len(done),
+        "avg_driver_pay": round(sum(t["driver_pay"] for t in done) / len(done), 2),
+        "avg_pay_per_minute": round(sum(t["driver_pay"] for t in done) / mins, 2) if mins else None,
+        "avg_miles": round(sum(t["trip_miles"] for t in done) / len(done), 1),
+        "trip_pay_vs_avg": round(trip["driver_pay"] - sum(t["driver_pay"] for t in done) / len(done), 2),
+    }
     return {
         **base,
         "completed_trips": len(done),
+        "shift_so_far": shift_so_far,
         "trip": trip,
         "previous_trip": prev,
         "deltas": deltas,

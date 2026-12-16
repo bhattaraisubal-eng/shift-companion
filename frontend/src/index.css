@@ -31,3 +31,15 @@ button { font-family: inherit; }
   display: flex;
   flex-direction: column;
 }
+
+input::placeholder, textarea::placeholder { color: var(--text-2); }
+button:disabled { cursor: default; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Listening / speaking bars */
+@keyframes bar { 0%, 100% { transform: scaleY(0.4); } 50% { transform: scaleY(1); } }
+.bar-anim { animation: bar 0.9s ease-in-out infinite; transform-origin: center; }
+@media (prefers-reduced-motion: reduce) { .bar-anim { animation: none; } }

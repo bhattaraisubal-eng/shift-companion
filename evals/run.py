@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from app import grounding as G  # noqa: E402
-from app.assistant import EFFORT, MODEL, Assistant, AssistantError, build_context  # noqa: E402
+from app.assistant import EFFORT, MODEL, Assistant, AssistantError, build_context, max_sentences  # noqa: E402
 from app.tools import DEFAULT_DRIVER, DEFAULT_NOW  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -63,6 +63,13 @@ def score(case: dict, r: dict) -> dict:
 
     checks_ok = True
     ch = case.get("checks", {})
+    c = case.get("context", {})
+    limit = max_sentences(c.get("moving", False), c.get("screen", "map"))
+    n_sent = G.sentence_count(ans)
+    length_ok = n_sent <= limit
+    if not length_ok:
+        checks_ok = False
+        fails.append(f"{n_sent} sentences (max {limit} here)")
     if ch.get("low_confidence") and not (G.says_low_confidence(ans) and r["confidence"] == "Low"):
         checks_ok = False
         fails.append(f"expected Low confidence said aloud (confidence={r['confidence']})")
@@ -84,7 +91,7 @@ def score(case: dict, r: dict) -> dict:
 
     return {
         "tools": tools_ok, "facts": facts_ok, "grounded": grounded,
-        "first_try_grounded": first_try_grounded, "checks": checks_ok,
+        "first_try_grounded": first_try_grounded, "checks": checks_ok, "length_ok": length_ok,
         "pass": tools_ok and facts_ok and grounded and checks_ok, "fails": fails,
     }
 
@@ -132,6 +139,7 @@ def report(rows: list[dict], model: str, seconds: float) -> str:
         f"| Groundedness on first try, before the app's one retry | {pct(S('first_try_grounded'), len(ok))} |",
         f"| Right tool called | {pct(S('tools'), len(ok))} |",
         f"| Required facts present | {pct(S('facts'), len(ok))} |",
+        f"| Answer length within the screen's limit (2 moving · 3 trip screen · 4 otherwise) | {pct(S('length_ok'), len(ok))} |",
         f"| Low-sample zones say \"Low confidence\" | {pct(sum(r['score']['checks'] for r in lowc), len(lowc))} |",
         f"| Moving mode: ≤ 2 sentences, ≤ {G.MOVING_MAX_WORDS} words, no lists | {pct(sum(r['score']['checks'] for r in moving), len(moving))} |",
         f"| Empty results → honest fallback | {pct(sum(r['score']['pass'] for r in empty), len(empty))} |",

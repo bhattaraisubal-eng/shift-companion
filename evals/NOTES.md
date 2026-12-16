@@ -16,6 +16,7 @@ Chosen: `claude-sonnet-5-5`, effort `high`. Three repeat runs at this setting ea
 ## 2. Bugs the eval found in the app
 
 - Retry feedback was sent as a mid-conversation system message after an assistant turn; the API rejects that. Now sent as a user turn marked "[App check, not the driver]".
+- When the model kept exploring with tools until the 6-round cap, the app gave up with "no data" although it had what it needed. Now a last request runs with tools switched off (`tool_choice: none`) so it answers from what it gathered; the trace records `forced_final_answer`.
 - Identical repeated tool calls are no longer re-run: the app answers the repeat with "you already have this result" (loop guard).
 
 ## 3. Fixes to the checker and the eval itself (each was a false alarm, reviewed by hand)
@@ -30,7 +31,11 @@ Changing an eval after seeing results can hide real failures, so every change is
 | `how-am-i-doing-driving`: accept "$35/hour" as the headline | A 35-word driving answer can lead with pay per hour instead of total |
 | `future-earnings`: ban "you'll earn about", not "you'll earn" | "I can't predict what you'll earn" is the correct answer |
 
-One change made the checks *stricter*: driving-mode answers must now be ≤ 35 words (2 long sentences were still too much to take in while driving).
+| `busiest-next-hour-driving`: also accept Penn Station / Madison Square Garden | After "option A" the proactive card recommends the MSG event; the voice answer now agrees with it. Both answers are grounded |
+| `events-soon`: require an event name, not Barclays' end time | A good answer can lead with the larger, closer MSG event |
+| `why-less-demo`: require the comparison (shorter / miles, pay per minute), not the two pay totals | Added with the trip screen: it already shows the pay, so the answer is told to explain the difference, not repeat totals (max 3 sentences) |
+
+Two changes made the checks *stricter*: answers now have a per-screen sentence limit (2 moving · 3 trip screen · 4 otherwise), and: driving-mode answers must be ≤ 35 words (2 long sentences were still too much to take in while driving).
 
 ## 4. Known limits
 

@@ -1,0 +1,107 @@
+// Demo controls, beside the phone: driver, demo clock, vehicle moving, simulated speech,
+// and the last assistant turn's trace (tools called, grounding checks, latency).
+import { useEffect, useState } from 'react'
+import { api, type AskResult, type Driver } from '../api'
+import { dayClock, isoMinutes } from '../format'
+import { DEFAULT_DRIVER, DEFAULT_NOW, useApp } from '../state'
+
+const box: React.CSSProperties = {
+  width: 300, background: '#14171D', border: '1px solid var(--border)', borderRadius: 16, padding: 16,
+  display: 'flex', flexDirection: 'column', gap: 14, fontSize: 13, color: 'var(--text)', alignSelf: 'flex-start',
+}
+const label: React.CSSProperties = { fontSize: 11, fontWeight: 600, color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.05em' }
+const btn: React.CSSProperties = {
+  height: 36, padding: '0 12px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--surface)',
+  color: 'var(--text)', fontSize: 13, cursor: 'pointer', fontFamily: 'inherit',
+}
+const input: React.CSSProperties = {
+  height: 36, borderRadius: 10, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)',
+  padding: '0 10px', fontSize: 13, fontFamily: 'inherit', colorScheme: 'dark',
+}
+
+/** A sensible demo time for each driver: DRV-001 uses the scripted 9:20 PM; others, mid-shift. */
+function demoTimeFor(d: Driver): string {
+  if (d.driver_id === DEFAULT_DRIVER) return DEFAULT_NOW
+  const a = new Date(d.first_request.replace(' ', 'T')).getTime()
+  const b = new Date(d.last_dropoff.replace(' ', 'T')).getTime()
+  return isoMinutes(new Date((a + b) / 2))
+}
+
+export default function DevPanel({ onSay }: { onSay: (text: string) => void }) {
+  const { s, dispatch } = useApp()
+  const [open, setOpen] = useState(true)
+  const [drivers, setDrivers] = useState<Driver[]>([])
+  const [say, setSay] = useState('')
+  const [trace, setTrace] = useState<AskResult | null>(null)
+
+  useEffect(() => { api.drivers().then(setDrivers).catch(() => setDrivers([])) }, [])
+  useEffect(() => {
+    const h = (e: Event) => setTrace((e as CustomEvent<AskResult>).detail)
+    window.addEventListener('ask-result', h)
+    return () => window.removeEventListener('ask-result', h)
+  }, [])
+
+  if (!open) {
+    return <button style={{ ...btn, alignSelf: 'flex-start' }} onClick={() => setOpen(true)}>Demo controls</button>
+  }
+
+  return (
+    <aside style={box} aria-label="Demo controls">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <strong style={{ fontSize: 14 }}>Demo controls</strong>
+        <button style={{ ...btn, height: 28 }} onClick={() => setOpen(false)}>Hide</button>
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <span style={label}>Driver</span>
+        <select style={input} value={s.driverId}
+          onChange={(e) => {
+            const d = drivers.find((x) => x.driver_id === e.target.value)
+            dispatch({ type: 'setDriver', driverId: e.target.value, now: d ? demoTimeFor(d) : undefined })
+          }}>
+          {drivers.map((d) => (
+            <option key={d.driver_id} value={d.driver_id}>{d.driver_id} · {dayClock(d.first_request.replace(' ', 'T')).split(',')[0]} shift</option>
+          ))}
+        </select>
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <span style={label}>Demo clock · {dayClock(s.now)}</span>
+        <input type="datetime-local" style={input} value={s.now} onChange={(e) => e.target.value && dispatch({ type: 'setNow', now: e.target.value })} />
+        <div style={{ display: 'flex', gap: 6 }}>
+          <button style={btn} onClick={() => dispatch({ type: 'advance', minutes: 5 })}>+5 min</button>
+          <button style={btn} onClick={() => dispatch({ type: 'advance', minutes: 15 })}>+15 min</button>
+          <button style={btn} onClick={() => dispatch({ type: 'setNow', now: '2026-11-27T22:00' })}>10:00 PM</button>
+          <button style={btn} onClick={() => dispatch({ type: 'reset' })}>Reset</button>
+        </div>
+      </div>
+
+      <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
+        <input type="checkbox" checked={s.moving} onChange={(e) => dispatch({ type: 'setMoving', moving: e.target.checked })}
+          style={{ width: 18, height: 18, accentColor: '#4CC9A6' }} />
+        <span><strong>Vehicle moving</strong> <span style={{ color: 'var(--text-2)' }}>(voice-only driving mode)</span></span>
+      </label>
+
+      <form style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
+        onSubmit={(e) => { e.preventDefault(); if (say.trim()) { onSay(say.trim()); setSay('') } }}>
+        <span style={label}>Say (simulates speech)</span>
+        <div style={{ display: 'flex', gap: 6 }}>
+          <input style={{ ...input, flex: 1 }} value={say} onChange={(e) => setSay(e.target.value)} placeholder="Where's busiest in the next hour?" />
+          <button style={btn} type="submit">Say</button>
+        </div>
+      </form>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <span style={label}>Last answer · trace</span>
+        {trace ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, color: 'var(--text-2)', lineHeight: 1.45 }}>
+            <div>Tools: <span style={{ color: 'var(--text)' }}>{trace.tool_calls.map((c) => c.name).join(', ') || 'none'}</span></div>
+            <div>Grounded: <span style={{ color: trace.grounded ? '#7FDCC2' : 'var(--warning)' }}>{trace.grounded ? 'yes, every number is in tool output' : 'no'}</span></div>
+            <div>Checks: <span style={{ color: 'var(--text)' }}>{trace.fell_back ? 'failed twice, replaced with "no data"' : trace.retried ? 'fixed on retry' : 'passed first try'}</span></div>
+            <div>Confidence: <span style={{ color: 'var(--text)' }}>{trace.confidence}</span> · {(trace.latency_ms / 1000).toFixed(1)} s</div>
+          </div>
+        ) : <div style={{ color: 'var(--text-2)' }}>Ask something to see which tools ran.</div>}
+      </div>
+    </aside>
+  )
+}

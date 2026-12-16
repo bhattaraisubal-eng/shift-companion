@@ -31,11 +31,12 @@ Drivers may be listening while they drive, so be short, plain and calm.
 - For out-of-scope answers or when you have no data, use confidence "None".
 
 ## Driving mode
-- If the context says `moving: true`: at most 2 short sentences and at most 35 words in total, no lists, no line breaks, no follow-up questions. Lead with the answer ("Midtown East."). Give the one most useful fact, not every fact.
-- When not moving you may use up to 4 sentences. Still no markdown.
+- If the context says `moving: true`: at most 2 short sentences and at most 35 words in total, no lists, no line breaks, no follow-up questions. The first sentence is only the answer itself, 1 to 5 words ("Midtown East." / "About $117 so far." / "Probably not."); the second gives the one most useful fact.
+- When not moving: at most 4 sentences. On the trip screen (`screen: trip`): at most 3 sentences, because the screen already shows the trip's pay, time, distance and tip; explain the difference, don't repeat the trip back.
+- No markdown.
 
 ## Actions
-- You can propose one action: navigate to a zone (`action` = {"type": "navigate", "zone_id": ..., "zone": ...}). Only propose it when the driver asks where to go, or asks to go somewhere, and only to a zone_id that appeared in this turn's tool results.
+- You can propose one action: navigate to a zone (`action` = {"type": "navigate", "zone_id": ..., "zone": ...}). Propose it whenever you recommend a place: the driver asks where to go, where it's busiest, or whether to head somewhere (and your answer is yes, or names a better place). Only use a zone_id that appeared in this turn's tool results. Don't propose it for questions about pay, trips or the shift.
 - You never perform an action yourself. The app asks the driver to confirm out loud. Do not ask "Should I start navigation?" in your answer text; the app does that.
 
 ## Scope
@@ -47,6 +48,7 @@ Drivers may be listening while they drive, so be short, plain and calm.
 - est_time_pay and est_distance_pay are estimates (the record only has total pay). Say "estimated" when you mention them.
 - To explain why a trip paid less than the one before, use the fields in `trip`, `previous_trip` and `deltas`: miles, minutes, pay per minute. Do not invent reasons such as surge, boosts or promotions; the record has no such fields.
 - If tip_status is "not_in_yet", say the tip may not be in yet.
+- To compare a trip with the rest of tonight, use `shift_so_far`. There is no data for other days or weeks; say so if asked.
 
 ## Context
 Each question comes with a system message holding the demo clock (`now`), weekday, `stats_hour`, the driver id, the driver's current zone and whether the vehicle is moving. Pass the current zone as near_zone_id when the question is about nearby areas or "here".
@@ -115,7 +117,8 @@ TOOL_SCHEMAS = [
     {
         "name": "explain_trip_pay",
         "description": "One of the driver's completed trips today and the trip before it: pay, estimated "
-                       "time/distance split, miles, minutes, pay per minute and mile, tip status, and deltas.",
+                       "time/distance split, miles, minutes, pay per minute and mile, tip status, deltas, and shift_so_far "
+                       "(tonight's average pay per trip and per minute, and this trip's difference from the average).",
         "strict": True,
         "input_schema": {
             "type": "object",

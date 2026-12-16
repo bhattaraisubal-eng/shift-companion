@@ -118,3 +118,14 @@ def test_driving_mode_word_limit():
     wordy = {"answer": "You have done 7 trips tonight and " + "it has been a very steady evening " * 5 + ".",
              "confidence": "High", "action": None}
     assert any("words" in p for p in check_answer(wordy, tools, moving=True))
+
+
+def test_round_cap_forces_an_answer_without_tools():
+    from app.assistant import MAX_TOOL_ROUNDS
+    script = [tool_use("busiest_zones", {"weekday": "Friday", "hour": h, "near_zone_id": None, "limit": 1}, f"t{h}")
+              for h in range(MAX_TOOL_ROUNDS)]
+    script.append(final(answer="Low confidence: Midtown North is quiet.", confidence="Low"))
+    r, fake = run(script, q="How busy?")
+    assert r.forced_final_answer
+    assert fake.requests[MAX_TOOL_ROUNDS]["tool_choice"] == {"type": "none"}
+    assert fake.requests[0]["tool_choice"] == {"type": "auto"}

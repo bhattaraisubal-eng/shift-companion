@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from . import tools as T
 from .db import DATA_DIR
 from .assistant import AssistantError, build_context, get_assistant
+from .proactive import proactive as proactive_tips
 
 app = FastAPI(title="Shift Companion API", version="0.2.0")
 app.add_middleware(
@@ -57,6 +58,18 @@ def map_layer(now: str | None = None) -> dict:
     """Demand circles for the demo clock's weekday and hour."""
     n = _now(now)
     return jsonable_encoder(T.map_layer(T.WEEKDAYS[n.weekday()], n.hour, n))
+
+
+@app.get("/api/proactive")
+def proactive(driver_id: str = T.DEFAULT_DRIVER, now: str | None = None) -> dict:
+    """Proactive tip candidates, best first. The app hides dismissed ones for 30 min."""
+    return jsonable_encoder(proactive_tips(_now(now), driver_id))
+
+
+@app.get("/api/trip")
+def trip(driver_id: str = T.DEFAULT_DRIVER, now: str | None = None, index: int = -1) -> dict:
+    """Trip pay explained (screen 3): the trip, the one before, deltas, tonight's averages."""
+    return jsonable_encoder(T.explain_trip_pay(driver_id, index, _now(now)))
 
 
 @app.get("/api/tools")
