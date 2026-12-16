@@ -167,6 +167,11 @@ class Assistant:
             raise AssistantError(f"Anthropic API error {e.status_code}: {e.message}") from e
         except anthropic.APIConnectionError as e:
             raise AssistantError("Could not reach the Anthropic API") from e
+        except TypeError as e:
+            # The SDK raises TypeError at request time when no credentials are configured.
+            if "authentication" in str(e).lower():
+                raise AssistantError("No Anthropic credentials: set ANTHROPIC_API_KEY in .env") from e
+            raise
 
     def _loop(self, messages: list[dict], ctx: Context, calls: list[dict], usage: dict) -> dict:
         """Run tool rounds until Claude returns its JSON answer."""
