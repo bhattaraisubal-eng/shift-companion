@@ -1,12 +1,17 @@
 """Shift Companion API."""
-from pathlib import Path
+from __future__ import annotations
 
-from fastapi import FastAPI
+import inspect
+from datetime import datetime
+
+from fastapi import Body, FastAPI, HTTPException
+from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
 
-DATA_DIR = Path(__file__).resolve().parents[2] / "data"
+from . import tools as T
+from .db import DATA_DIR
 
-app = FastAPI(title="Shift Companion API", version="0.1.0")
+app = FastAPI(title="Shift Companion API", version="0.2.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -15,7 +20,57 @@ app.add_middleware(
 )
 
 
+def _now(now: str | None) -> datetime:
+    try:
+        return T.parse_now(now)
+    except ValueError as e:
+        raise HTTPException(400, f"bad 'now': {e}") from e
+
+
 @app.get("/api/health")
 def health() -> dict:
     files = sorted(p.name for p in DATA_DIR.iterdir() if p.suffix in {".csv", ".parquet"})
     return {"status": "ok", "data_files": files}
+
+
+@app.get("/api/defaults")
+def defaults() -> dict:
+    """Demo clock and driver the app opens with."""
+    return {"now": T.DEFAULT_NOW.isoformat(timespec="minutes"), "driver_id": T.DEFAULT_DRIVER}
+
+
+@app.get("/api/drivers")
+def drivers() -> list[dict]:
+    return jsonable_encoder(T.list_drivers())
+
+
+@app.get("/api/state")
+def state(driver_id: str = T.DEFAULT_DRIVER, now: str | None = None) -> dict:
+    """Top-bar state for the demo clock: online time, today's pay, current zone."""
+    return jsonable_encoder(T.shift_summary(driver_id, _now(now)))
+
+
+@app.get("/api/map")
+def map_layer(now: str | None = None) -> dict:
+    """Demand circles for the demo clock's weekday and hour."""
+    n = _now(now)
+    return jsonable_encoder(T.map_layer(T.WEEKDAYS[n.weekday()], n.hour, n))
+
+
+@app.get("/api/tools")
+def list_tools() -> dict:
+    return {name: str(inspect.signature(fn)) for name, fn in T.TOOLS.items()}
+
+
+@app.post("/api/tools/{name}")
+def call_tool(name: str, args: dict = Body(default={})) -> dict:
+    """Call a tool directly with JSON args (the assistant uses the same functions)."""
+    fn = T.TOOLS.get(name)
+    if fn is None:
+        raise HTTPException(404, f"unknown tool {name!r}; have {sorted(T.TOOLS)}")
+    try:
+        if "as_of" in args and isinstance(args["as_of"], str) and name != "shift_summary":
+            args["as_of"] = T.parse_now(args["as_of"])
+        return jsonable_encoder(fn(**args))
+    except (TypeError, ValueError) as e:
+        raise HTTPException(400, str(e)) from e
