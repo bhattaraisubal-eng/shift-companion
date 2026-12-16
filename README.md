@@ -2,6 +2,11 @@
 
 **A voice-first assistant for ride-hail drivers that is proactive, safe to use while driving, and grounded in data.**
 
+<p align="center">
+  <img src="docs/demo.gif" width="300" alt="Demo: a proactive event tip on the map; driving mode speaks the tip and the driver says no; a spoken question gets a short answer with confidence and source; the driver says yes and a route appears along streets; the trip pay screen explains why the last trip paid less.">
+  <br><sub>36-second walkthrough: proactive tip → driving mode → voice answer → spoken "yes" → route → trip pay explained</sub>
+</p>
+
 A working prototype I built to explore how a driver app could move from a set of screens to one companion that understands context, speaks up at the right moment, and never makes up a number.
 
 > Independent concept. Not affiliated with or endorsed by Uber or any ride-hail company. No real brand, accounts or systems. All data is mock data shaped like New York City's public for-hire trip records.
@@ -123,6 +128,7 @@ The street map uses OpenStreetMap tiles, and confirmed routes are drawn along st
 | `make test` | 90 backend tests: tools checked against the data, grounding checker, assistant guardrails (with a fake model), fallback, cache | free |
 | `cd frontend && npm test` | 37 unit tests: yes/no parsing, nudge rules, goal pace, metrics | free |
 | `cd frontend && npm run e2e` | The whole demo path in headless Chrome with a scripted voice, 20 steps (needs `make dev`) | free after the first run (cache) |
+| `cd frontend && npm run gif` | Re-records `docs/demo.gif` from the running app (needs `make dev`) | free after the first run (cache) |
 | `make eval` | The 24 golden questions against the live model | about $0.20 |
 
 ## Repository

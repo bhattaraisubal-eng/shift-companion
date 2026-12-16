@@ -11,7 +11,8 @@
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
     "e2e": "node e2e/demo-path.mjs",
-    "screenshots": "node e2e/demo-path.mjs --shots ../docs/screenshots"
+    "screenshots": "node e2e/demo-path.mjs --shots ../docs/screenshots",
+    "gif": "node e2e/record-gif.mjs ../docs/demo.gif"
   },
   "dependencies": {
     "leaflet": "^1.9.4",
@@ -24,7 +25,9 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "gifenc": "^1.0.3",
     "oxlint": "^1.97.0",
+    "pngjs": "^7.0.0",
     "puppeteer-core": "^26.2.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.3",
