@@ -41,18 +41,26 @@ Drivers make money decisions all shift: where to wait, whether an event is worth
 
 ## How grounding works
 
-```
-driver question ──► model (Claude Sonnet 5.5) ──► calls tools ──► DuckDB over the trip data
-                         │                                              │
-                         ◄──────────── tool results (with source + sample size) ◄──┘
-                         ▼
-                 structured answer {answer, confidence, action}
-                         ▼
-   app checks:  every number in tool output? · "Low confidence" said aloud when low?
-                sentence/word limit for this screen? · navigation only to a zone a tool returned?
-                         ▼
-        pass ─► shown and spoken      fail ─► one retry with the problems listed
-                                              still ungrounded ─► "I don't have reliable data on that."
+```mermaid
+flowchart TD
+    Q["1 · Driver asks<br/>by voice or text"] --> M["2 · Claude Sonnet 5.5 chooses tools<br/>the app sets the clock and driver"]
+    M <-->|"tool calls and results,<br/>each with source and sample size"| T[("Data tools<br/>DuckDB over trip records")]
+    M --> A["3 · Structured answer<br/>text · confidence · action"]
+    A --> C{"4 · App checks"}
+    C -->|"pass"| OK["5 · Shown and spoken<br/>with confidence and source tags"]
+    C -->|"fail"| R["Retry once,<br/>told exactly what failed"]
+    R -->|"re-checked: pass"| OK
+    R -->|"still ungrounded"| ND["Says: I don't have<br/>reliable data on that."]
+    M -.->|"model unavailable"| B["Rule-based backup answer<br/>same tools, same checks"]
+    B -.-> C
+    CL["What the app checks<br/>• every number is in this turn's tool output<br/>• Low confidence is said out loud<br/>• length fits the screen: 2 sentences while driving<br/>• navigation only to a zone a tool returned"] -.- C
+
+    classDef good fill:#173A33,stroke:#4CC9A6,color:#F2F4F7
+    classDef warn fill:#3A2417,stroke:#E8A24A,color:#F2F4F7
+    classDef note fill:#1A1D24,stroke:#2A2F3A,color:#C9CED8
+    class OK good
+    class ND,B warn
+    class CL note
 ```
 
 - **Five tools**, all reading the data: `busiest_zones`, `compare_zones`, `upcoming_events`, `explain_trip_pay`, `shift_summary`. Each result carries `sample_trips`, a `confidence` level and a `source` string.
