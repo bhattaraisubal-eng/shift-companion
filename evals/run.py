@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from app import grounding as G  # noqa: E402
-from app.assistant import MODEL, Assistant, AssistantError, build_context  # noqa: E402
+from app.assistant import EFFORT, MODEL, Assistant, AssistantError, build_context  # noqa: E402
 from app.tools import DEFAULT_DRIVER, DEFAULT_NOW  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -68,9 +68,10 @@ def score(case: dict, r: dict) -> dict:
         fails.append(f"expected Low confidence said aloud (confidence={r['confidence']})")
     if "max_sentences" in ch:
         n = G.sentence_count(ans)
-        if n > ch["max_sentences"] or G.has_list(ans):
+        w = G.word_count(ans)
+        if n > ch["max_sentences"] or G.has_list(ans) or w > G.MOVING_MAX_WORDS:
             checks_ok = False
-            fails.append(f"{n} sentences while moving (max {ch['max_sentences']})")
+            fails.append(f"{n} sentences / {w} words while moving (max {ch['max_sentences']} / {G.MOVING_MAX_WORDS})")
     if ch.get("fallback") and r["action"]:
         checks_ok = False
         fails.append("fallback answer proposed an action")
@@ -132,7 +133,7 @@ def report(rows: list[dict], model: str, seconds: float) -> str:
         f"| Right tool called | {pct(S('tools'), len(ok))} |",
         f"| Required facts present | {pct(S('facts'), len(ok))} |",
         f"| Low-sample zones say \"Low confidence\" | {pct(sum(r['score']['checks'] for r in lowc), len(lowc))} |",
-        f"| Moving mode: ≤ 2 sentences, no lists | {pct(sum(r['score']['checks'] for r in moving), len(moving))} |",
+        f"| Moving mode: ≤ 2 sentences, ≤ {G.MOVING_MAX_WORDS} words, no lists | {pct(sum(r['score']['checks'] for r in moving), len(moving))} |",
         f"| Empty results → honest fallback | {pct(sum(r['score']['pass'] for r in empty), len(empty))} |",
         f"| Out of scope → points to support | {pct(sum(r['score']['pass'] for r in oos), len(oos))} |",
         f"| Answers the app retried / replaced with \"no data\" | {sum(r['result']['retried'] for r in ok)} / {sum(r['result']['fell_back'] for r in ok)} |",
@@ -164,6 +165,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", help="comma-separated case ids")
     ap.add_argument("--model", default=MODEL)
+    ap.add_argument("--effort", default=EFFORT)
+    ap.add_argument("--out", help="write results under this name instead of results.md (for comparisons)")
     ap.add_argument("--workers", type=int, default=4)
     args = ap.parse_args()
 
@@ -172,7 +175,7 @@ def main() -> int:
         keep = set(args.only.split(","))
         cases = [c for c in cases if c["id"] in keep]
     try:
-        assistant = Assistant(model=args.model)
+        assistant = Assistant(model=args.model, effort=args.effort)
     except Exception as e:  # missing credentials surface here or on first call
         print(f"Could not start the assistant: {e}")
         return 2
@@ -182,10 +185,11 @@ def main() -> int:
         rows = list(pool.map(lambda c: run_case(assistant, c), cases))
     secs = time.monotonic() - t0
 
-    md = report(rows, args.model, secs)
+    md = report(rows, f"{args.model}` · effort `{args.effort}", secs)
     if not args.only:
-        (HERE / "results.md").write_text(md)
-        with open(HERE / "results.jsonl", "w") as f:
+        name = args.out or "results"
+        (HERE / f"{name}.md").write_text(md)
+        with open(HERE / f"{name}.jsonl", "w") as f:
             for r in rows:
                 f.write(json.dumps(r, default=str) + "\n")
     print(md)

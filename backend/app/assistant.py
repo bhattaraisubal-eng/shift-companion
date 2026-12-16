@@ -25,7 +25,9 @@ from .prompts import ANSWER_SCHEMA, TOOL_SCHEMAS, system_prompt
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 MODEL = os.environ.get("SHIFT_MODEL", "claude-sonnet-5-5")
-EFFORT = os.environ.get("SHIFT_EFFORT", "low")   # short answers; keeps voice replies quick
+# Eval comparison (evals/README section in the main README): Sonnet 5.5 at "low" effort sometimes
+# loops on repeated tool calls; "high" passed every case at the same p50 latency.
+EFFORT = os.environ.get("SHIFT_EFFORT", "high")
 MAX_TOOL_ROUNDS = 6
 NO_DATA = "I don't have reliable data on that."
 REFUSAL = "I can't help with that here. Please contact driver support."
@@ -125,6 +127,9 @@ def check_answer(parsed: dict, tool_outputs: list[dict], moving: bool) -> list[s
         n = G.sentence_count(text)
         if n > 2:
             problems.append(f"driving mode allows at most 2 sentences; you wrote {n}")
+        w = G.word_count(text)
+        if w > G.MOVING_MAX_WORDS:
+            problems.append(f"driving mode allows at most {G.MOVING_MAX_WORDS} words; you wrote {w}")
         if G.has_list(text) or "\n" in text.strip():
             problems.append("driving mode: no lists or line breaks")
     conf = parsed.get("confidence")
@@ -142,9 +147,10 @@ def check_answer(parsed: dict, tool_outputs: list[dict], moving: bool) -> list[s
 
 
 class Assistant:
-    def __init__(self, client: anthropic.Anthropic | None = None, model: str = MODEL):
+    def __init__(self, client: anthropic.Anthropic | None = None, model: str = MODEL, effort: str = EFFORT):
         self.client = client or anthropic.Anthropic()
         self.model = model
+        self.effort = effort
         self.system = [{"type": "text", "text": system_prompt(), "cache_control": {"type": "ephemeral"}}]
 
     def _call(self, messages: list[dict]) -> Any:
@@ -155,7 +161,7 @@ class Assistant:
                 system=self.system,
                 tools=TOOL_SCHEMAS,
                 messages=messages,
-                output_config={"effort": EFFORT, "format": {"type": "json_schema", "schema": ANSWER_SCHEMA}},
+                output_config={"effort": self.effort, "format": {"type": "json_schema", "schema": ANSWER_SCHEMA}},
                 betas=["server-side-fallback-2026-07-01"],
                 fallbacks="default",
             )
@@ -175,6 +181,7 @@ class Assistant:
 
     def _loop(self, messages: list[dict], ctx: Context, calls: list[dict], usage: dict) -> dict:
         """Run tool rounds until Claude returns its JSON answer."""
+        seen: set[tuple[str, str]] = {(c["name"], json.dumps(c["input"], sort_keys=True)) for c in calls}
         for _ in range(MAX_TOOL_ROUNDS):
             resp = self._call(messages)
             for k in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"):
@@ -187,6 +194,14 @@ class Assistant:
                 for b in resp.content:
                     if b.type != "tool_use":
                         continue
+                    key = (b.name, json.dumps(dict(b.input), sort_keys=True))
+                    if key in seen:
+                        # Loop guard: same call, same inputs. Don't re-run; tell the model to answer.
+                        results.append({"type": "tool_result", "tool_use_id": b.id, "content":
+                                        "You already have this exact result earlier in the conversation. "
+                                        "Do not call it again: answer the driver now in the JSON format."})
+                        continue
+                    seen.add(key)
                     try:
                         out = run_tool(b.name, dict(b.input), ctx)
                         calls.append({"name": b.name, "input": dict(b.input), "output": json.loads(G.dumps(out))})
@@ -218,9 +233,12 @@ class Assistant:
         problems, retried, fell_back = first, False, False
         if first:
             retried = True
-            messages.append({"role": "system", "content":
-                             "Your answer failed the app's checks: " + "; ".join(first) +
-                             ". Fix it and answer again in the same JSON format. You may call tools again."})
+            # A system message may only follow a user turn, so the feedback goes in as a
+            # user turn that is clearly marked as coming from the app.
+            messages.append({"role": "user", "content":
+                             "[App check, not the driver] Your answer failed these checks: " + "; ".join(first) +
+                             ". Fix it and answer the driver's question again in the same JSON format. "
+                             "You may call tools again."})
             parsed = self._loop(messages, ctx, calls, usage)
             outputs = [c["output"] for c in calls if "output" in c]
             problems = check_answer(parsed, outputs, ctx.moving)

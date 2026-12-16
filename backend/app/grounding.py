@@ -8,6 +8,9 @@ answer matches a tool number if they agree at the answer's precision: "$12" matc
 "about 24 times" matches 23.62, "4.7" matches 4.7. Clock times match timestamps in tool
 outputs in 12- or 24-hour form ("9:40 PM" matches "2026-11-27 21:40").
 
+Also allowed: the absolute value of any tool number ("$3.37 less" for a delta of -3.37),
+and a short list of fixed constants that are not data (911, the emergency number).
+
 Known limit: numbers written as words ("twice", "a third") are not checked. The system
 prompt asks for digits; the README calls this out.
 """
@@ -21,6 +24,7 @@ from typing import Any
 _NUM = re.compile(r"(?<![\w.])\$?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?![\d])")
 _TIME = re.compile(r"\b(\d{1,2}):(\d{2})\s*([AaPp]\.?[Mm]\.?)?")
 _TS = re.compile(r"\b\d{4}-\d{2}-\d{2}[ T](\d{2}):(\d{2})")
+CONSTANTS = [911.0]  # not data: the emergency number the assistant is told to give
 _SENT_END = re.compile(r"[.!?](?:[\"'”’)]*)(?:\s+|$)")
 
 
@@ -48,7 +52,7 @@ def allowed_values(tool_outputs: list[Any]) -> tuple[list[float], set[tuple[int,
             if isinstance(v, bool) or v is None:
                 continue
             if isinstance(v, (int, float)):
-                nums.append(float(v))
+                nums.append(abs(float(v)))
             elif isinstance(v, str):
                 for m in _TS.finditer(v):
                     h, mi = int(m.group(1)), int(m.group(2))
@@ -57,7 +61,7 @@ def allowed_values(tool_outputs: list[Any]) -> tuple[list[float], set[tuple[int,
                 s = _TS.sub(" ", v)
                 for m in _NUM.finditer(s):
                     nums.append(float(m.group(1).replace(",", "") + (m.group(2) or "")))
-    return nums, times
+    return nums + CONSTANTS, times
 
 
 def _matches(value: float, decimals: int, allowed: list[float]) -> bool:
@@ -103,6 +107,13 @@ def sentence_count(text: str) -> int:
     cleaned = re.sub(r"\b(approx|vs|St|Ave)\.", r"\1<dot>", cleaned)
     parts = [p for p in _SENT_END.split(cleaned) if p.strip()]
     return len(parts)
+
+
+def word_count(text: str) -> int:
+    return len(re.findall(r"\S+", text))
+
+
+MOVING_MAX_WORDS = 35
 
 
 def has_list(text: str) -> bool:

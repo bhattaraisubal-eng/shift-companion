@@ -54,7 +54,7 @@ def test_invented_number_is_retried_then_falls_back():
     assert r.retried and r.fell_back and r.answer == NO_DATA
     assert any("ungrounded" in p for p in r.problems_first_try)
     # the retry told the model what was wrong
-    assert "ungrounded" in fake.requests[-1]["messages"][-1]["content"]
+    assert "ungrounded" in fake.requests[-1]["messages"][-1]["content"] and fake.requests[-1]["messages"][-1]["role"] == "user"
 
 
 def test_retry_can_fix_answer():
@@ -99,3 +99,22 @@ def test_refusal_stop_reason():
     resp = NS(stop_reason="refusal", usage=NS(input_tokens=1, output_tokens=0), content=[])
     r, _ = run([resp])
     assert r.out_of_scope and "support" in r.answer
+
+
+def test_repeated_identical_tool_call_is_not_rerun():
+    r, fake = run([
+        tool_use("shift_summary", {}, "a"),
+        tool_use("shift_summary", {}, "b"),
+        final(answer="7 trips so far."),
+    ])
+    assert len(r.tool_calls) == 1                     # second call was not executed
+    nudge = fake.requests[2]["messages"][-1]["content"][0]["content"]
+    assert "already have this exact result" in nudge
+    assert r.answer == "7 trips so far."
+
+
+def test_driving_mode_word_limit():
+    tools = [{"trips": 7, "confidence": "High"}]
+    wordy = {"answer": "You have done 7 trips tonight and " + "it has been a very steady evening " * 5 + ".",
+             "confidence": "High", "action": None}
+    assert any("words" in p for p in check_answer(wordy, tools, moving=True))

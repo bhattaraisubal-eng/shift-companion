@@ -32,3 +32,10 @@ def test_sentence_count():
 def test_has_list():
     assert has_list("Top zones:\n- SoHo\n- Chelsea")
     assert not has_list("SoHo is busiest.")
+
+
+def test_negative_deltas_and_constants():
+    tools = [{"deltas": {"driver_pay": -3.37}}]
+    assert ungrounded_numbers("It paid $3.37 less.", tools) == []
+    assert ungrounded_numbers("If you're in danger, call 911.", tools) == []
+    assert ungrounded_numbers("It paid $4.10 less.", tools) == ["$4.10"]
