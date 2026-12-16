@@ -375,6 +375,22 @@ def _shift_trips(driver_id: str) -> list[dict]:
     return rows
 
 
+SHIFT_GRACE = timedelta(hours=4)  # after the last drop-off, the shift still counts as "today"
+
+
+def _shift_window(trips: list[dict]) -> tuple[datetime, datetime]:
+    start = trips[0]["request_datetime"] - timedelta(minutes=float(trips[0]["idle_minutes_before"]))
+    return start, trips[-1]["dropoff_datetime"]
+
+
+def _shift_in_play(trips: list[dict], now: datetime) -> bool:
+    """The driver's recorded shift is "today" only from its start until a few hours after it ends."""
+    if not trips:
+        return False
+    start, end = _shift_window(trips)
+    return start <= now <= end + SHIFT_GRACE
+
+
 def list_drivers() -> list[dict]:
     return query(
         """
@@ -416,7 +432,8 @@ def explain_trip_pay(driver_id: str, trip_index: int = -1, now: str | datetime |
     trip_index is the position in the shift: -1 = latest completed trip, -2 = the one before,
     1 = first trip of the shift."""
     now = parse_now(now)
-    done = [t for t in _shift_trips(driver_id) if t["dropoff_datetime"] <= now]
+    trips = _shift_trips(driver_id)
+    done = [t for t in trips if t["dropoff_datetime"] <= now] if _shift_in_play(trips, now) else []
     base = {
         "driver_id": driver_id,
         "now": _iso(now),
@@ -460,12 +477,12 @@ def shift_summary(driver_id: str, as_of: str | datetime | None = None) -> dict:
     """Trips, pay, tips and online time for the driver's shift up to `as_of`."""
     now = parse_now(as_of)
     trips = _shift_trips(driver_id)
-    if not trips:
+    if not _shift_in_play(trips, now):
         return {"driver_id": driver_id, "as_of": _iso(now), "trips": 0, "online": False,
+                "driver_pay": 0.0, "online_minutes": 0, "current_zone_id": None, "current_zone": None,
                 "sample_trips": 0, "confidence": "Low", "source": SOURCE_SHIFT,
-                "note": "No shift found for this driver."}
-    online_start = trips[0]["request_datetime"] - timedelta(minutes=float(trips[0]["idle_minutes_before"]))
-    shift_end = trips[-1]["dropoff_datetime"]
+                "note": "No shift on record for this driver at this time."}
+    online_start, shift_end = _shift_window(trips)
     done = [t for t in trips if t["dropoff_datetime"] <= now]
     online = online_start <= now <= shift_end
     online_end = min(now, shift_end)
@@ -482,6 +499,7 @@ def shift_summary(driver_id: str, as_of: str | datetime | None = None) -> dict:
         "online": online,
         "online_since": _iso(online_start),
         "online_minutes": online_minutes,
+        "online_time": f"{online_minutes // 60}h {online_minutes % 60}m",
         "trips": len(done),
         "driver_pay": pay,
         "tips": round(sum(t["tips"] for t in tips_in), 2),

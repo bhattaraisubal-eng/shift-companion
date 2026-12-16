@@ -5,11 +5,13 @@ import inspect
 from datetime import datetime
 
 from fastapi import Body, FastAPI, HTTPException
+from pydantic import BaseModel
 from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import tools as T
 from .db import DATA_DIR
+from .assistant import AssistantError, build_context, get_assistant
 
 app = FastAPI(title="Shift Companion API", version="0.2.0")
 app.add_middleware(
@@ -74,3 +76,24 @@ def call_tool(name: str, args: dict = Body(default={})) -> dict:
         return jsonable_encoder(fn(**args))
     except (TypeError, ValueError) as e:
         raise HTTPException(400, str(e)) from e
+
+
+class AskRequest(BaseModel):
+    question: str
+    now: str | None = None
+    driver_id: str = T.DEFAULT_DRIVER
+    moving: bool = False
+    screen: str = "map"
+
+
+@app.post("/api/ask")
+def ask(req: AskRequest) -> dict:
+    """Ask the assistant. Returns the answer plus the full trace (tool calls, checks)."""
+    if not req.question.strip():
+        raise HTTPException(400, "empty question")
+    ctx = build_context(_now(req.now), req.driver_id, req.moving, req.screen)
+    try:
+        assistant = get_assistant()
+        return assistant.ask(req.question.strip(), ctx).to_dict()
+    except AssistantError as e:
+        raise HTTPException(503, str(e)) from e

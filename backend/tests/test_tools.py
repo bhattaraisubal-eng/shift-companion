@@ -228,3 +228,16 @@ def test_api_state_and_map():
     assert s["trips"] == 7
     m = c.get("/api/map", params={"now": "2026-11-27T21:20"}).json()
     assert m["weekday"] == "Friday" and m["hour"] == 21 and len(m["zones"]) == 70
+
+
+def test_other_days_shift_is_not_today():
+    """DRV-002 drove on Tuesday; on Friday night that is not 'today'."""
+    s = T.shift_summary("DRV-002", NOW)
+    assert s["trips"] == 0 and s["online"] is False
+    assert T.explain_trip_pay("DRV-002", -1, NOW)["trip"] is None
+    assert T.shift_summary("DRV-002", datetime(2026, 11, 24, 10, 0))["trips"] > 0
+
+
+def test_before_shift_starts():
+    s = T.shift_summary("DRV-001", datetime(2026, 11, 27, 17, 0))
+    assert s["trips"] == 0 and s["online"] is False
