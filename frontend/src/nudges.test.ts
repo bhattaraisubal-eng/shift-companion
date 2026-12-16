@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest'
+import type { ShiftState } from './api'
+import { BREAK_AFTER_MINUTES, BREAK_KEY, breakDue, duration, goalPace, isHidden, paceLine, visibleTip } from './nudges'
+import { nextWeekday } from './screens/PlanScreen'
+
+const st = (over: Partial<ShiftState> = {}): ShiftState => ({
+  online: true, online_time: '4h 5m', online_minutes: 245, trips: 9, driver_pay: 150, current_zone_id: 1, current_zone: 'X', ...over,
+})
+
+describe('goal pace', () => {
+  it('works out what is left and the time at tonight\'s pace, rounded to 5 min', () => {
+    const p = goalPace(200, 116.6, 34.98)
+    expect(p.remaining).toBe(83.4)
+    expect(p.minutesToGo).toBe(145) // 83.4 / 34.98 h = 143 min -> 145
+    expect(paceLine(p)).toBe("$83.40 to go · about 2h 25m at tonight's $34.98/hr")
+  })
+  it('says when the goal is reached', () => {
+    const p = goalPace(100, 116.6, 34.98)
+    expect(p.reached).toBe(true)
+    expect(p.progress).toBe(1)
+    expect(paceLine(p)).toBe('Goal reached · $16.60 over')
+  })
+  it('gives no time estimate without a pay rate', () => {
+    expect(goalPace(200, 0, null).minutesToGo).toBeNull()
+    expect(paceLine(goalPace(200, 0, null))).toBe('$200.00 to go')
+  })
+  it('formats durations', () => {
+    expect(duration(145)).toBe('2h 25m')
+    expect(duration(60)).toBe('1h')
+    expect(duration(25)).toBe('25m')
+  })
+})
+
+describe('break reminder', () => {
+  const now = '2026-11-27T22:00'
+  it('is due after the threshold while online', () => {
+    expect(breakDue(st({ online_minutes: BREAK_AFTER_MINUTES }), {}, now)).toBe(true)
+    expect(breakDue(st({ online_minutes: BREAK_AFTER_MINUTES - 1 }), {}, now)).toBe(false)
+    expect(breakDue(st({ online: false }), {}, now)).toBe(false)
+  })
+  it('"Got it" hides it for an hour, tips only for 30 minutes', () => {
+    const d = { [BREAK_KEY]: '2026-11-27T21:20', 'event:X': '2026-11-27T21:20' }
+    expect(isHidden(BREAK_KEY, d, '2026-11-27T22:19')).toBe(true)
+    expect(isHidden(BREAK_KEY, d, '2026-11-27T22:20')).toBe(false)
+    expect(isHidden('event:X', d, '2026-11-27T21:50')).toBe(false)
+  })
+})
+
+describe('visible tip', () => {
+  const tip = (key: string) => ({ key }) as never
+  it('skips dismissed tips and falls back to the next one', () => {
+    expect(visibleTip([tip('a'), tip('b')], { a: '2026-11-27T21:20' }, '2026-11-27T21:30')).toEqual({ key: 'b' })
+    expect(visibleTip([tip('a')], { a: '2026-11-27T21:20' }, '2026-11-27T21:30')).toBeNull()
+  })
+})
+
+describe('planner', () => {
+  it('defaults to the day after the demo clock', () => {
+    expect(nextWeekday('2026-11-27T21:20')).toBe('Saturday') // Friday -> Saturday
+    expect(nextWeekday('2026-11-29T10:00')).toBe('Monday')   // Sunday -> Monday
+  })
+})

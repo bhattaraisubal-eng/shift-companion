@@ -9,6 +9,9 @@ export interface ShiftState {
   trips: number
   driver_pay: number
   tips?: number
+  trips_with_tip_pending?: number
+  pay_per_online_hour?: number | null
+  online_since?: string
   current_zone_id: number | null
   current_zone: string | null
   last_dropoff_time?: string | null
@@ -62,6 +65,42 @@ export interface TripView {
   tip: number | null
   tip_status: 'in' | 'not_in_yet'
   pay_per_minute: number | null
+  pickup_zone_id?: number
+  dropoff_zone_id?: number
+}
+
+export interface Recap {
+  summary: ShiftState
+  trips: number
+  best_trip: TripView | null
+  weakest_trip: TripView | null
+  by_hour: { hour: number; label: string; trips: number; driver_pay: number }[]
+  yours?: { avg_driver_pay: number; pay_per_trip_hour: number | null }
+  city: {
+    weekday: string; hours: string; days: number; sample_trips: number; confidence: Confidence
+    avg_driver_pay: number | null; pay_per_trip_hour: number | null
+  } | null
+  source: string
+}
+
+export interface PlanHour {
+  hour: number
+  label: string
+  avg_pickups: number
+  pay_per_trip_hour: number | null
+  top_zone_id: number | null
+  top_zone: string | null
+  top_zone_avg_pickups: number | null
+  sample_trips: number
+  confidence: Confidence
+}
+
+export interface Plan {
+  weekday: string
+  days: number
+  hours: PlanHour[]
+  best_hours: number[]
+  source: string
 }
 
 export interface TripExplained {
@@ -98,6 +137,13 @@ export interface Driver {
   last_dropoff: string
 }
 
+/** Recent turns, sent with each question so follow-ups ("how far is it?") make sense.
+ *  The backend treats them as context only: any number must come from a fresh tool call. */
+export interface Turn { q: string; a: string }
+let history: Turn[] = []
+export const resetHistory = () => { history = [] }
+const HISTORY_TURNS = 3
+
 async function get<T>(path: string, params: Record<string, string | number> = {}): Promise<T> {
   const qs = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]))
   const r = await fetch(`/api${path}?${qs}`)
@@ -112,17 +158,21 @@ export const api = {
   map: (now: string) => get<MapLayer>('/map', { now }),
   proactive: (now: string, driver_id: string) => get<{ tips: Tip[] }>('/proactive', { now, driver_id }),
   trip: (now: string, driver_id: string, index = -1) => get<TripExplained>('/trip', { now, driver_id, index }),
+  trips: (now: string, driver_id: string) => get<{ trips: TripView[]; source: string }>('/trips', { now, driver_id }),
+  recap: (now: string, driver_id: string) => get<Recap>('/recap', { now, driver_id }),
+  plan: (now: string, weekday: string) => get<Plan>('/plan', { now, weekday }),
   async ask(body: { question: string; now: string; driver_id: string; moving: boolean; screen: string }): Promise<AskResult> {
     const r = await fetch('/api/ask', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ ...body, history: history.slice(-HISTORY_TURNS) }),
     })
     if (!r.ok) {
       const detail = await r.json().catch(() => ({}))
       throw new Error(detail.detail ?? `HTTP ${r.status}`)
     }
     const result: AskResult = await r.json()
+    if (!result.fell_back) history = [...history, { q: body.question, a: result.answer }].slice(-HISTORY_TURNS)
     // The dev panel listens for this to show the last turn's trace (tools, checks, latency).
     window.dispatchEvent(new CustomEvent('ask-result', { detail: result }))
     return result

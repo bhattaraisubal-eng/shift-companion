@@ -1,4 +1,9 @@
 import { useEffect, useRef } from 'react'
+import { resetHistory } from './api'
+import { useShiftData } from './nudges'
+import PlanScreen from './screens/PlanScreen'
+import RecapScreen from './screens/RecapScreen'
+import ShiftScreen from './screens/ShiftScreen'
 import DevPanel from './components/DevPanel'
 import { useDrivingConversation } from './driving'
 import DrivingScreen from './screens/DrivingScreen'
@@ -14,7 +19,11 @@ const testVoice = new URLSearchParams(location.search).has('fakevoice') ? new Fa
 function Shell() {
   const { s } = useApp()
   const voice = useVoice(testVoice)
-  const driving = useDrivingConversation(voice)
+  const shift = useShiftData()
+  const driving = useDrivingConversation(voice, shift)
+
+  // A new driver starts a new conversation (follow-up context is per driver).
+  useEffect(() => { resetHistory() }, [s.driverId])
   const onlineMic = useRef<() => void>(() => {})
 
   // Leaving driving mode stops the mic and clears the voice conversation.
@@ -40,8 +49,14 @@ function Shell() {
       interim={voice.interim} voiceError={voice.error} />
   ) : s.screen === 'trip' ? (
     <TripScreen />
+  ) : s.screen === 'shift' ? (
+    <ShiftScreen shift={shift} />
+  ) : s.screen === 'recap' ? (
+    <RecapScreen />
+  ) : s.screen === 'plan' ? (
+    <PlanScreen />
   ) : (
-    <OnlineScreen voice={voice} micRef={onlineMic} />
+    <OnlineScreen voice={voice} micRef={onlineMic} shift={shift} />
   )
 
   // ?bare=1 shows only the phone (for screenshots).

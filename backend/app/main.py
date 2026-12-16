@@ -13,6 +13,7 @@ from . import tools as T
 from .db import DATA_DIR
 from .assistant import AssistantError, build_context, get_assistant
 from .proactive import proactive as proactive_tips
+from . import features as F
 
 app = FastAPI(title="Shift Companion API", version="0.2.0")
 app.add_middleware(
@@ -72,6 +73,27 @@ def trip(driver_id: str = T.DEFAULT_DRIVER, now: str | None = None, index: int =
     return jsonable_encoder(T.explain_trip_pay(driver_id, index, _now(now)))
 
 
+@app.get("/api/trips")
+def trips(driver_id: str = T.DEFAULT_DRIVER, now: str | None = None) -> dict:
+    """Tonight's completed trips, newest first."""
+    return jsonable_encoder(F.shift_trips(driver_id, _now(now)))
+
+
+@app.get("/api/recap")
+def recap(driver_id: str = T.DEFAULT_DRIVER, now: str | None = None) -> dict:
+    """Shift recap: totals, best/weakest trip, pay by hour, comparison with past same weekdays."""
+    return jsonable_encoder(F.shift_recap(driver_id, _now(now)))
+
+
+@app.get("/api/plan")
+def plan(weekday: str, now: str | None = None) -> dict:
+    """Hour-by-hour demand and pay for a weekday, from past trips before the demo clock."""
+    try:
+        return jsonable_encoder(F.plan_day(weekday, _now(now)))
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
 @app.get("/api/tools")
 def list_tools() -> dict:
     return {name: str(inspect.signature(fn)) for name, fn in T.TOOLS.items()}
@@ -91,12 +113,19 @@ def call_tool(name: str, args: dict = Body(default={})) -> dict:
         raise HTTPException(400, str(e)) from e
 
 
+class Turn(BaseModel):
+    q: str
+    a: str
+
+
 class AskRequest(BaseModel):
     question: str
     now: str | None = None
     driver_id: str = T.DEFAULT_DRIVER
     moving: bool = False
     screen: str = "map"
+    # Earlier turns, oldest first, for follow-up questions ("how far is it?"). Text only.
+    history: list[Turn] = []
 
 
 @app.post("/api/ask")
@@ -104,7 +133,8 @@ def ask(req: AskRequest) -> dict:
     """Ask the assistant. Returns the answer plus the full trace (tool calls, checks)."""
     if not req.question.strip():
         raise HTTPException(400, "empty question")
-    ctx = build_context(_now(req.now), req.driver_id, req.moving, req.screen)
+    ctx = build_context(_now(req.now), req.driver_id, req.moving, req.screen,
+                        history=[(t.q, t.a) for t in req.history[-3:]])
     try:
         assistant = get_assistant()
         return assistant.ask(req.question.strip(), ctx).to_dict()

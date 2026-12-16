@@ -1,5 +1,7 @@
 // Cards on the online screen: the proactive tip, a typed answer, and the active route chip.
-import type { AskResult, Tip } from '../api'
+import type { AskResult, ShiftState, Tip } from '../api'
+import { clock } from '../format'
+import { breakText } from '../nudges'
 import { Info, Sparkle } from './Icons'
 import { ConfidenceTag, SourceTag } from './Tags'
 
@@ -81,6 +83,25 @@ export function RouteChip({ zone, onEnd }: { zone: string; onEnd: () => void }) 
         <div style={{ fontSize: 12, color: 'var(--text-2)' }}>Prototype: route line only, no turn-by-turn navigation</div>
       </div>
       <button style={{ ...secondaryBtn, flex: 'none', width: 72, height: 44 }} onClick={onEnd}>End</button>
+    </div>
+  )
+}
+
+/** Safety nudge after a long time online. No action beyond acknowledging it. */
+export function BreakCard({ state, onOk }: { state: ShiftState; onOk: () => void }) {
+  return (
+    <div style={{ ...card, borderColor: 'rgba(232,162,74,0.45)' }} role="status" aria-live="polite">
+      <div style={{ ...header, color: 'var(--warning)' }}><Sparkle /> Companion · time for a break?</div>
+      <div style={{ fontSize: 20, fontWeight: 700, lineHeight: 1.3 }}>{breakText(state).headline}</div>
+      <div style={{ fontSize: 14, lineHeight: 1.5, color: 'var(--text-2)' }}>
+        When it's safe, a short break helps you stay sharp. I'll check in again in an hour.
+      </div>
+      <div style={{ fontSize: 12, color: 'var(--text-2)', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <Info /> Source: your trip records · online since {state.online_since ? clock(state.online_since) : '—'}
+      </div>
+      <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
+        <button style={primaryBtn} onClick={onOk}>Got it</button>
+      </div>
     </div>
   )
 }

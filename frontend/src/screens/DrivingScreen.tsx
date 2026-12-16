@@ -13,6 +13,8 @@ export interface DrivingView {
   confirming: boolean
   /** short status line after a confirmation, e.g. "Route started to …" */
   notice: string | null
+  /** set when the app spoke first: 'break' | 'goal' | 'tip:<key>' */
+  proactive: string | null
 }
 
 function Bars({ active }: { active: boolean }) {
@@ -39,7 +41,7 @@ export default function DrivingScreen({ view, listening, speaking, onMic, micAva
   interim: string
   voiceError: string | null
 }) {
-  const { question, result, pending, error, confirming, notice } = view
+  const { question, result, pending, error, confirming, notice, proactive } = view
   const [head, rest] = result ? splitHeadline(result.answer) : ['', '']
   const status = voiceError ?? (listening ? 'Listening…' : pending ? 'Checking the data…' : speaking ? 'Speaking…' : confirming ? 'Tap and say “yes” or “no”' : 'Tap to talk or press Space')
 
@@ -56,6 +58,10 @@ export default function DrivingScreen({ view, listening, speaking, onMic, micAva
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 24 }}>
           <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-2)', letterSpacing: '0.04em', textTransform: 'uppercase' }}>Hearing</div>
           <div style={{ fontSize: 22, lineHeight: 1.35, color: 'var(--text-2)' }}>“{interim}”</div>
+        </div>
+      ) : proactive ? (
+        <div style={{ marginTop: 24, fontSize: 13, fontWeight: 600, color: proactive === 'break' ? 'var(--warning)' : 'var(--accent)', letterSpacing: '0.04em', textTransform: 'uppercase' }}>
+          {proactive === 'break' ? 'Time for a break?' : proactive === 'goal' ? 'Goal reached' : 'Heads up'}
         </div>
       ) : question ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 24 }}>

@@ -61,6 +61,12 @@ await step('opens at Fri 9:20 PM with shift totals from the data', async () => {
   expect(t.includes('$116.60 today'), 'earnings pill')
 })
 
+await step('goal pace: what is left and how long at tonight\'s pace', async () => {
+  const t = await phoneText()
+  expect(t.includes('Goal $200.00'), 'goal strip')
+  expect(t.includes("$83.40 to go · about 2h 25m at tonight's $34.98/hr"), `pace line: ${t.slice(0, 200)}`)
+})
+
 await step('proactive tip appears unasked, with a source line', async () => {
   await waitText('lets out')
   const t = await phoneText()
@@ -86,6 +92,19 @@ await step('moving: voice-only screen, no text input', async () => {
   await waitText('Driving mode')
   const inputs = await page.$$eval('.phone input, .phone textarea', (els) => els.length)
   expect(inputs === 0, `found ${inputs} text inputs while moving`)
+})
+
+await step('driving: the event tip is spoken unasked; "no" dismisses it', async () => {
+  await page.waitForFunction(() => (window.__voice.spoken.at(-1) ?? '').startsWith('Heads up.'), { timeout: 15000 })
+  const said = await spoken()
+  expect(said.at(-1).includes('Madison Square Garden') && said.at(-1).endsWith('Want directions? Say yes or no.'), `spoken: ${said.at(-1)}`)
+  await waitText('HEADS UP')
+  await shot('2a-driving-heads-up')
+  await micOpen()
+  await say('no')
+  await waitText('OK, not navigating')
+  await new Promise((r) => setTimeout(r, 800))
+  expect(!(await spoken()).at(-1).startsWith('Heads up.'), 'should not read out the next tip straight away')
 })
 
 await step('ask by voice: short spoken answer with confidence and source', async () => {
@@ -132,11 +151,31 @@ await step('"yes" starts the route only after spoken confirmation', async () => 
   await shot('1b-online-route')
 })
 
-await step('last trip at 10:00 PM: pay, estimated split, tip not in yet', async () => {
+await step('break reminder after 4 hours online (10:00 PM)', async () => {
   await click('.phone', 'End')
   await click('aside', '10:00 PM')
-  await page.waitForFunction(() => !document.querySelector('.phone').innerText.includes('$116.60 today'), { timeout: 20000 })
-  await click('.phone', "Today's earnings. Open last trip")
+  await waitText("You've been online 4h.")
+  expect((await phoneText()).includes('Source: your trip records · online since 6:00 PM'), 'break source line')
+  await shot('1c-break-reminder')
+  await click('.phone', 'Got it')
+  await waitGone("You've been online 4h.")
+})
+
+await step('tonight: every trip, newest first, with goal presets', async () => {
+  await click('.phone', "Today's earnings. Open tonight's trips")
+  await waitText('Last trip ·')
+  const t = await phoneText()
+  expect(t.includes('Goal $200.00'), 'goal card')
+  const rows = await page.$$eval('.phone button[aria-label^="Trip "], .phone button[aria-label^="Last trip"]', (b) => b.length)
+  expect(rows === 9, `expected 9 trip rows at 10:00 PM, got ${rows}`)
+  await click('.phone', '$250')
+  await waitText('Goal $250.00')
+  await click('.phone', '$200')
+  await shot('4-tonight')
+})
+
+await step('last trip at 10:00 PM: pay, estimated split, tip not in yet', async () => {
+  await click('.phone', 'Last trip')
   await waitText('You earned')
   const t = await phoneText()
   expect(t.includes('$14.81'), 'trip pay')
@@ -161,6 +200,27 @@ await step('"This looks wrong" saves feedback on this device', async () => {
   await waitText('saved on this device')
   const n = await page.evaluate(() => JSON.parse(localStorage.getItem('shift-companion-feedback') ?? '[]').length)
   expect(n >= 1, 'nothing in localStorage')
+  await click('.phone', 'Done')
+})
+
+await step('shift recap: pay by hour, best/weakest trip, comparison with past Fridays', async () => {
+  await click('.phone', 'Back')
+  await waitText('Shift recap')
+  await click('.phone', 'Shift recap')
+  await waitText('PAY BY HOUR')
+  const t = await phoneText()
+  expect(t.includes('$149.59'), 'recap total at 10:00 PM')
+  expect(t.includes('Best') && t.includes('Weakest'), 'best and weakest trip')
+  expect(t.includes('COMPARED WITH PAST FRIDAYS'), 'city comparison')
+  await shot('5-shift-recap')
+})
+
+await step('plan a shift: busiest hours on past Saturdays (not a forecast)', async () => {
+  await click('.phone', 'Back')
+  await click('.phone', 'Plan a shift')
+  await waitText('BUSIEST HOURS ON PAST SATURDAYS')
+  expect((await phoneText()).includes('not a forecast'), 'historical framing')
+  await shot('6-plan-a-shift')
 })
 
 await step('no page errors', async () => {

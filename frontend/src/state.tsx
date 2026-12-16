@@ -8,13 +8,25 @@ export const DEFAULT_NOW = '2026-11-27T21:20' // Fri 27 Nov 2026, 9:20 PM
 export const DEFAULT_DRIVER = 'DRV-001'
 export const DISMISS_MINUTES = 30
 
-export type Screen = 'online' | 'trip'
+export type Screen = 'online' | 'shift' | 'trip' | 'recap' | 'plan'
+const SCREENS: Screen[] = ['online', 'shift', 'trip', 'recap', 'plan']
+
+export const GOAL_KEY = 'shift-companion-goal'
+export const DEFAULT_GOAL = 200
+function savedGoal(): number {
+  const v = Number(localStorage.getItem(GOAL_KEY))
+  return v > 0 ? v : DEFAULT_GOAL
+}
 
 export interface AppState {
   now: string
   driverId: string
   moving: boolean
   screen: Screen
+  /** trip shown on the trip screen: -1 = last trip, otherwise position in the shift (1 = first) */
+  tripIndex: number
+  /** tonight's earnings goal in dollars (set by the driver, kept on this device) */
+  goal: number
   /** tip key -> demo time it was dismissed */
   dismissed: Record<string, string>
   /** route line on the map; set only after the driver confirms */
@@ -26,7 +38,8 @@ export type Msg =
   | { type: 'advance'; minutes: number }
   | { type: 'setDriver'; driverId: string; now?: string }
   | { type: 'setMoving'; moving: boolean }
-  | { type: 'go'; screen: Screen }
+  | { type: 'go'; screen: Screen; tripIndex?: number }
+  | { type: 'setGoal'; goal: number }
   | { type: 'dismiss'; key: string }
   | { type: 'navigate'; route: NavAction | null }
   | { type: 'reset' }
@@ -37,7 +50,9 @@ function initial(): AppState {
     now: q.get('now') ?? DEFAULT_NOW,
     driverId: q.get('driver') ?? DEFAULT_DRIVER,
     moving: q.get('moving') === '1',
-    screen: q.get('screen') === 'trip' ? 'trip' : 'online',
+    screen: SCREENS.find((x) => x === q.get('screen')) ?? 'online',
+    tripIndex: -1,
+    goal: savedGoal(),
     dismissed: {},
     route: null,
   }
@@ -54,13 +69,16 @@ function reducer(s: AppState, m: Msg): AppState {
     case 'setMoving':
       return { ...s, moving: m.moving }
     case 'go':
-      return { ...s, screen: m.screen }
+      return { ...s, screen: m.screen, tripIndex: m.tripIndex ?? (m.screen === 'trip' ? s.tripIndex : -1) }
+    case 'setGoal':
+      localStorage.setItem(GOAL_KEY, String(m.goal))
+      return { ...s, goal: m.goal }
     case 'dismiss':
       return { ...s, dismissed: { ...s.dismissed, [m.key]: s.now } }
     case 'navigate':
       return { ...s, route: m.route }
     case 'reset':
-      return { ...initial(), now: DEFAULT_NOW, driverId: DEFAULT_DRIVER, moving: false, screen: 'online' }
+      return { ...initial(), now: DEFAULT_NOW, driverId: DEFAULT_DRIVER, moving: false, screen: 'online', goal: s.goal }
   }
 }
 

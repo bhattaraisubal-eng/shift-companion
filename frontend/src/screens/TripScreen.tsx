@@ -19,13 +19,17 @@ export default function TripScreen() {
 
   useEffect(() => {
     let live = true
-    api.trip(s.now, s.driverId).then((d) => { if (live) setData(d) })
+    api.trip(s.now, s.driverId, s.tripIndex).then((d) => { if (live) setData(d) })
     return () => { live = false }
-  }, [s.now, s.driverId])
+  }, [s.now, s.driverId, s.tripIndex])
 
   const trip = data?.trip
   const prev = data?.previous_trip
   const less = !!(trip && prev && trip.driver_pay < prev.driver_pay)
+  const isLast = s.tripIndex === -1
+  const name = isLast ? 'my last trip' : `trip ${trip?.position_in_shift ?? s.tripIndex} of my shift`
+  const compareTitle = less ? 'Why less than your trip before?' : 'How it compares with your trip before'
+  const compareQ = less ? `Why did ${name} pay less than the trip before it?` : `How did ${name} compare with the trip before it?`
 
   async function runExplain(title: string, q: string) {
     setExplain({ title, q, result: null, error: null })
@@ -37,26 +41,22 @@ export default function TripScreen() {
     }
   }
 
-  // Ask the comparison question automatically when the trip loads.
+  // For the last trip, ask the comparison question automatically when it loads. Older trips
+  // (opened from the list) ask only when tapped, so browsing doesn't spend model calls.
   useEffect(() => {
-    if (!trip) return
-    if (prev) {
-      runExplain(less ? 'Why less than your trip before?' : 'How it compares with your trip before',
-        less ? 'Why did my last trip pay less than the trip before?' : 'How did my last trip compare with the trip before?')
-    } else {
-      setExplain(null)
-    }
+    setExplain(null)
+    if (trip && prev && isLast) runExplain(compareTitle, compareQ)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trip?.dropoff_time, s.driverId])
 
   return (
     <div className="phone" style={{ padding: '24px 20px', gap: 18, overflowY: 'auto' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <button aria-label="Back" onClick={() => dispatch({ type: 'go', screen: 'online' })}
+        <button aria-label="Back" onClick={() => dispatch({ type: 'go', screen: 'shift' })}
           style={{ width: 44, height: 44, borderRadius: '50%', border: 0, background: 'var(--surface)', color: 'var(--text)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
           <Back />
         </button>
-        <div style={{ fontSize: 17, fontWeight: 600 }}>{trip ? `Last trip · ${clock(trip.dropoff_time)}` : 'Last trip'}</div>
+        <div style={{ fontSize: 17, fontWeight: 600 }}>{trip ? `${isLast ? 'Last trip' : `Trip ${trip.position_in_shift}`} · ${clock(trip.dropoff_time)}` : isLast ? 'Last trip' : 'Trip'}</div>
       </div>
 
       {data && !trip && (
@@ -107,8 +107,14 @@ export default function TripScreen() {
           )}
 
           <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {!isLast && prev && explain?.title !== compareTitle && (
+              <button onClick={() => runExplain(compareTitle, compareQ)}
+                style={{ height: 52, border: '1px solid var(--border)', borderRadius: 14, background: 'transparent', color: 'var(--text)', fontSize: 16, fontWeight: 600, cursor: 'pointer' }}>
+                {less ? 'Why less than the trip before?' : 'Compare with the trip before'}
+              </button>
+            )}
             <button
-              onClick={() => runExplain('Compared with tonight', 'How does my last trip compare with my other trips tonight?')}
+              onClick={() => runExplain('Compared with tonight', `How does ${name} compare with my other trips tonight?`)}
               style={{ height: 52, border: 0, borderRadius: 14, background: 'var(--accent)', color: 'var(--on-accent)', fontSize: 16, fontWeight: 700, cursor: 'pointer' }}>
               Compare with tonight
             </button>

@@ -45,6 +45,8 @@ class Context:
     screen: str = "map"             # map | trip
     current_zone_id: int | None = None
     current_zone: str | None = None
+    # Earlier (question, answer) pairs, oldest first, so follow-ups like "how far is it?" work.
+    history: list[tuple[str, str]] = field(default_factory=list)
 
     @property
     def weekday(self) -> str:
@@ -67,15 +69,24 @@ class Context:
             f"- current_zone_id: {zone}\n"
             f"- moving: {str(self.moving).lower()}\n"
             f"- screen: {self.screen}"
-        )
+        ) + self._history()
+
+    def _history(self) -> str:
+        if not self.history:
+            return ""
+        lines = "\n".join(f"  Q: {q}\n  A: {a}" for q, a in self.history[-3:])
+        return ("\n- earlier in this conversation (use it only to understand what the driver refers to; "
+                "numbers in these earlier answers are not evidence, so call tools again for any number):\n" + lines)
 
 
 def build_context(now: datetime | str | None, driver_id: str = T.DEFAULT_DRIVER,
-                  moving: bool = False, screen: str = "map") -> Context:
+                  moving: bool = False, screen: str = "map",
+                  history: list[tuple[str, str]] | None = None) -> Context:
     now = T.parse_now(now)
     s = T.shift_summary(driver_id, now)
     return Context(now=now, driver_id=driver_id, moving=moving, screen=screen,
-                   current_zone_id=s.get("current_zone_id"), current_zone=s.get("current_zone"))
+                   current_zone_id=s.get("current_zone_id"), current_zone=s.get("current_zone"),
+                   history=list(history or []))
 
 
 def run_tool(name: str, args: dict, ctx: Context) -> dict:

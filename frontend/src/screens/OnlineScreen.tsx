@@ -1,12 +1,13 @@
 // Screen 1 · Online: demand map, proactive tip, ask bar.
-import { useEffect, useMemo, useState } from 'react'
-import { api, type AskResult, type MapLayer, type ShiftState, type Tip } from '../api'
+import { useEffect, useState } from 'react'
+import { api, type AskResult, type MapLayer } from '../api'
 import AskBar from '../components/AskBar'
-import { AnswerCard, RouteChip, TipCard } from '../components/Cards'
+import { AnswerCard, BreakCard, RouteChip, TipCard } from '../components/Cards'
 import { Chevron } from '../components/Icons'
 import MapView from '../components/MapView'
-import { minutesBetween, money } from '../format'
-import { DISMISS_MINUTES, useApp } from '../state'
+import { money } from '../format'
+import { BREAK_KEY, paceLine, type ShiftData } from '../nudges'
+import { useApp } from '../state'
 import type { VoiceState } from '../voice/useVoice'
 
 const pill: React.CSSProperties = {
@@ -14,31 +15,23 @@ const pill: React.CSSProperties = {
   display: 'flex', alignItems: 'center', gap: 8, border: 0, color: 'var(--text)', fontFamily: 'inherit',
 }
 
-export default function OnlineScreen({ voice, micRef }: {
+export default function OnlineScreen({ voice, micRef, shift }: {
   voice: VoiceState
+  /** shift state, tips and nudges (shared with driving mode) */
+  shift: ShiftData
   /** App's Space-bar push-to-talk calls this screen's mic handler */
   micRef: React.MutableRefObject<() => void>
 }) {
   const { s, dispatch } = useApp()
-  const [state, setState] = useState<ShiftState | null>(null)
+  const { state, tip, breakDue, pace } = shift
   const [layer, setLayer] = useState<MapLayer | null>(null)
-  const [tips, setTips] = useState<Tip[]>([])
   const [ask, setAsk] = useState<{ q: string; result: AskResult | null; pending: boolean; error: string | null } | null>(null)
 
-  // Load independently so the map and top bar never wait for the (slower) tip.
   useEffect(() => {
     let live = true
-    api.state(s.now, s.driverId).then((st) => live && setState(st)).catch(() => {})
     api.map(s.now).then((mp) => live && setLayer(mp)).catch(() => {})
-    api.proactive(s.now, s.driverId).then((pr) => live && setTips(pr.tips)).catch(() => live && setTips([]))
     return () => { live = false }
-  }, [s.now, s.driverId])
-
-  // A dismissed tip stays hidden for 30 minutes of demo time.
-  const tip = useMemo(() => tips.find((t) => {
-    const at = s.dismissed[t.key]
-    return !at || minutesBetween(at, s.now) >= DISMISS_MINUTES
-  }) ?? null, [tips, s.dismissed, s.now])
+  }, [s.now])
 
   // Voice in, voice out: a spoken question gets a spoken answer; a typed one doesn't.
   async function onAsk(q: string, spoken = false) {
@@ -62,7 +55,7 @@ export default function OnlineScreen({ voice, micRef }: {
     ? { id: s.route.zone_id, label: `Route · ${s.route.zone}` }
     : ask?.result?.action
       ? { id: ask.result.action.zone_id, label: ask.result.action.zone }
-      : tip && !ask
+      : tip && !ask && !breakDue
         ? { id: tip.zone_id, label: tip.label }
         : null
 
@@ -81,12 +74,25 @@ export default function OnlineScreen({ voice, micRef }: {
           <span style={{ width: 8, height: 8, borderRadius: '50%', background: state?.online ? 'var(--accent)' : 'var(--text-2)' }} />
           {state ? (state.online ? `Online · ${state.online_time}` : 'Offline') : '…'}
         </div>
-        <button style={{ ...pill, fontWeight: 700, cursor: 'pointer' }} onClick={() => dispatch({ type: 'go', screen: 'trip' })}
-          aria-label="Today's earnings. Open last trip" disabled={!state?.trips}>
+        <button style={{ ...pill, fontWeight: 700, cursor: 'pointer' }} onClick={() => dispatch({ type: 'go', screen: 'shift' })}
+          aria-label="Today's earnings. Open tonight's trips">
           {state ? `${money(state.driver_pay)} today` : '…'}
-          {!!state?.trips && <Chevron size={14} color="var(--text-2)" />}
+          <Chevron size={14} color="var(--text-2)" />
         </button>
       </div>
+      {pace && (
+        <button onClick={() => dispatch({ type: 'go', screen: 'shift' })} aria-label={`Goal ${money(pace.goal)}. ${paceLine(pace)}`}
+          style={{ position: 'relative', margin: '10px 20px 0', background: 'rgba(26,29,36,0.92)', border: 0, borderRadius: 14,
+            padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: 7, color: 'var(--text)', fontFamily: 'inherit', textAlign: 'left', cursor: 'pointer' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+            <span style={{ fontWeight: 600 }}>Goal {money(pace.goal)}</span>
+            <span style={{ color: pace.reached ? 'var(--accent)' : 'var(--text-2)' }}>{paceLine(pace)}</span>
+          </div>
+          <div style={{ height: 4, borderRadius: 999, background: 'var(--border)' }}>
+            <div style={{ width: `${pace.progress * 100}%`, height: '100%', borderRadius: 999, background: 'var(--accent)' }} />
+          </div>
+        </button>
+      )}
       {layer && (
         <div style={{ position: 'relative', margin: '10px 20px 0', fontSize: 11, color: 'var(--text-2)' }}>
           Circles: past {layer.weekday} pickups, this hour · dashed: few trips
@@ -102,6 +108,8 @@ export default function OnlineScreen({ voice, micRef }: {
           />
         ) : s.route ? (
           <RouteChip zone={s.route.zone} onEnd={() => dispatch({ type: 'navigate', route: null })} />
+        ) : breakDue && state ? (
+          <BreakCard state={state} onOk={() => dispatch({ type: 'dismiss', key: BREAK_KEY })} />
         ) : tip ? (
           <TipCard
             tip={tip}
