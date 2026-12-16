@@ -60,3 +60,30 @@ describe('planner', () => {
     expect(nextWeekday('2026-11-29T10:00')).toBe('Monday')   // Sunday -> Monday
   })
 })
+
+import { summarize, type LoggedEvent } from './metrics'
+
+describe('metrics summary', () => {
+  const ev = (name: LoggedEvent['name'], props: Record<string, unknown> = {}): LoggedEvent => ({ name, props, at: 0 })
+  it('computes the experiment metrics from the event log', () => {
+    const m = summarize([
+      ev('tip_shown', { surface: 'map' }), ev('tip_shown', { surface: 'voice' }), ev('tip_accepted'), ev('tip_dismissed'),
+      ev('ask', { via: 'voice', mode: 'model', grounded: true, latency_ms: 4000 }),
+      ev('ask', { via: 'text', mode: 'model', grounded: true, cached: true, latency_ms: 9000, follow_up: true }),
+      ev('ask', { via: 'voice', mode: 'rules', grounded: true }),
+      ev('confirm', { answer: 'yes' }), ev('confirm', { answer: 'unclear' }),
+    ])
+    expect(m.tipsShown).toBe(2)
+    expect(m.spokenNudges).toBe(1)
+    expect(m.tipAcceptRate).toBe(0.5)
+    expect(m.voiceShare).toBeCloseTo(2 / 3)
+    expect(m.followUpShare).toBeCloseTo(1 / 3)
+    expect(m.rulesFallbackRate).toBeCloseTo(1 / 3)
+    expect(m.cacheHitRate).toBeCloseTo(1 / 3)
+    expect(m.medianLatencyMs).toBe(4000) // cached replays don't count toward model latency
+    expect([m.confirmYes, m.confirmNo, m.confirmUnclear]).toEqual([1, 0, 1])
+  })
+  it('has no rates before anything happens', () => {
+    expect(summarize([]).tipAcceptRate).toBeNull()
+  })
+})

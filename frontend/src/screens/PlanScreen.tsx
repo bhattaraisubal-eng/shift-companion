@@ -60,7 +60,7 @@ export default function PlanScreen() {
                   <span>{h.pay_per_trip_hour ? `${money(h.pay_per_trip_hour)}/trip-hr` : ''}</span>
                 </div>
                 <div style={{ fontSize: 13, color: 'var(--text-2)' }}>
-                  {h.avg_pickups.toLocaleString()} pickups on average · busiest: {h.top_zone} ({h.top_zone_avg_pickups})
+                  About {Math.round(h.avg_pickups)} pickups across the city · busiest: {h.top_zone}, about {Math.round(h.top_zone_avg_pickups ?? 0)} an hour
                 </div>
               </div>
             ))}

@@ -1,4 +1,5 @@
 // "This looks wrong" form. Stored on this device only (localStorage), per CLAUDE.md.
+import { track } from '../metrics'
 import { useState } from 'react'
 import type { TripView } from '../api'
 import { Close } from './Icons'
@@ -20,6 +21,7 @@ export default function FeedbackSheet({ trip, now, driverId, onClose }: {
     const all = JSON.parse(localStorage.getItem(FEEDBACK_KEY) ?? '[]')
     all.push({ saved_at_demo_time: now, driver_id: driverId, trip_dropoff: trip.dropoff_time, driver_pay: trip.driver_pay, reason, note })
     localStorage.setItem(FEEDBACK_KEY, JSON.stringify(all))
+    track('feedback_saved', { reason })
     setSaved(true)
   }
 

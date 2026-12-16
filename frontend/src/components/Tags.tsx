@@ -17,6 +17,17 @@ export function ConfidenceTag({ value, big = false }: { value: Confidence; big?:
   )
 }
 
+/** Shown when the model was unavailable and the answer came from the rule-based fallback. */
+export function ModeTag({ mode, big = false }: { mode?: string; big?: boolean }) {
+  if (mode !== 'rules') return null
+  return (
+    <span title="The assistant was unavailable, so this came from fixed rules over the same data"
+      style={{ background: '#2A2F3A', color: '#E8C77F', fontSize: big ? 13 : 12, fontWeight: 600, padding: '6px 10px', borderRadius: 8 }}>
+      Backup answer
+    </span>
+  )
+}
+
 export function SourceTag({ source, big = false }: { source: string | null; big?: boolean }) {
   const text = sourceTag(source)
   if (!text) return null

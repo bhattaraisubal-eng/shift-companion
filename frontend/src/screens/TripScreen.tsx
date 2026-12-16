@@ -5,6 +5,8 @@ import FeedbackSheet from '../components/FeedbackSheet'
 import { Back, Info, Sparkle } from '../components/Icons'
 import { clock, money } from '../format'
 import { useApp } from '../state'
+import { track } from '../metrics'
+import { ModeTag } from '../components/Tags'
 
 const row: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', fontSize: 15, gap: 12 }
 const muted: React.CSSProperties = { color: '#C9CED8' }
@@ -20,6 +22,7 @@ export default function TripScreen() {
   useEffect(() => {
     let live = true
     api.trip(s.now, s.driverId, s.tripIndex).then((d) => { if (live) setData(d) })
+    track('trip_opened', { index: s.tripIndex })
     return () => { live = false }
   }, [s.now, s.driverId, s.tripIndex])
 
@@ -34,7 +37,7 @@ export default function TripScreen() {
   async function runExplain(title: string, q: string) {
     setExplain({ title, q, result: null, error: null })
     try {
-      const result = await api.ask({ question: q, now: s.now, driver_id: s.driverId, moving: false, screen: 'trip' })
+      const result = await api.ask({ question: q, now: s.now, driver_id: s.driverId, moving: false, screen: 'trip' }, 'auto')
       setExplain({ title, q, result, error: null })
     } catch (e) {
       setExplain({ title, q, result: null, error: String((e as Error).message) })
@@ -99,6 +102,7 @@ export default function TripScreen() {
               </div>
               {explain.result && (
                 <div style={{ fontSize: 13, lineHeight: 1.45, color: 'var(--text-2)' }}>
+                  <ModeTag mode={explain.result.mode} />{explain.result.mode === 'rules' && ' '}
                   Every number above comes from your trip record.
                   {trip.tip_status === 'not_in_yet' && ' Tips can take up to an hour to show, so I haven’t counted one yet.'}
                 </div>

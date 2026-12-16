@@ -6,8 +6,9 @@ import { AnswerCard, BreakCard, RouteChip, TipCard } from '../components/Cards'
 import { Chevron } from '../components/Icons'
 import MapView from '../components/MapView'
 import { money } from '../format'
-import { BREAK_KEY, paceLine, type ShiftData } from '../nudges'
+import { BREAK_KEY, paceLine, tipDestination, type ShiftData } from '../nudges'
 import { useApp } from '../state'
+import { track } from '../metrics'
 import type { VoiceState } from '../voice/useVoice'
 
 const pill: React.CSSProperties = {
@@ -27,6 +28,14 @@ export default function OnlineScreen({ voice, micRef, shift }: {
   const [layer, setLayer] = useState<MapLayer | null>(null)
   const [ask, setAsk] = useState<{ q: string; result: AskResult | null; pending: boolean; error: string | null } | null>(null)
 
+  // Instrumentation: count each tip / break reminder once when it appears on the map.
+  const shownCard = ask || s.route ? null : breakDue ? BREAK_KEY : tip?.key ?? null
+  useEffect(() => {
+    if (!shownCard) return
+    if (shownCard === BREAK_KEY) track('break_shown', { surface: 'map' })
+    else track('tip_shown', { key: shownCard, kind: tip?.kind, surface: 'map' })
+  }, [shownCard]) // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     let live = true
     api.map(s.now).then((mp) => live && setLayer(mp)).catch(() => {})
@@ -37,7 +46,7 @@ export default function OnlineScreen({ voice, micRef, shift }: {
   async function onAsk(q: string, spoken = false) {
     setAsk({ q, result: null, pending: true, error: null })
     try {
-      const result = await api.ask({ question: q, now: s.now, driver_id: s.driverId, moving: false, screen: 'map' })
+      const result = await api.ask({ question: q, now: s.now, driver_id: s.driverId, moving: false, screen: 'map' }, spoken ? 'voice' : 'text')
       setAsk({ q, result, pending: false, error: null })
       if (spoken) voice.speak(result.answer)
     } catch (e) {
@@ -103,18 +112,24 @@ export default function OnlineScreen({ voice, micRef, shift }: {
         {ask ? (
           <AnswerCard
             question={ask.q} result={ask.result} pending={ask.pending} error={ask.error}
-            onNavigate={() => { if (ask.result?.action) dispatch({ type: 'navigate', route: ask.result.action }); setAsk(null) }}
+            onNavigate={() => {
+              if (ask.result?.action) { dispatch({ type: 'navigate', route: ask.result.action }); track('route_started', { from: 'answer' }) }
+              setAsk(null)
+            }}
             onClose={() => setAsk(null)}
           />
         ) : s.route ? (
           <RouteChip zone={s.route.zone} onEnd={() => dispatch({ type: 'navigate', route: null })} />
         ) : breakDue && state ? (
-          <BreakCard state={state} onOk={() => dispatch({ type: 'dismiss', key: BREAK_KEY })} />
+          <BreakCard state={state} onOk={() => { dispatch({ type: 'dismiss', key: BREAK_KEY }); track('break_ack') }} />
         ) : tip ? (
           <TipCard
             tip={tip}
-            onNavigate={() => dispatch({ type: 'navigate', route: { type: 'navigate', zone_id: tip.zone_id, zone: tip.zone } })}
-            onDismiss={() => dispatch({ type: 'dismiss', key: tip.key })}
+            onNavigate={() => {
+              dispatch({ type: 'navigate', route: tipDestination(tip) })
+              track('tip_accepted', { key: tip.key, surface: 'map' }); track('route_started', { from: 'tip' })
+            }}
+            onDismiss={() => { dispatch({ type: 'dismiss', key: tip.key }); track('tip_dismissed', { key: tip.key, surface: 'map' }) }}
           />
         ) : null}
         {voice.error && <div style={{ fontSize: 13, color: 'var(--warning)', padding: '0 8px' }}>{voice.error}</div>}

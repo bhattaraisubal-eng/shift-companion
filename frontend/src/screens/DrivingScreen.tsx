@@ -1,7 +1,7 @@
 // Screen 2 · Driving: voice only, large text, no scrolling, no typing.
 import type { AskResult } from '../api'
 import { Car, Mic, Warning } from '../components/Icons'
-import { ConfidenceTag, SourceTag } from '../components/Tags'
+import { ConfidenceTag, ModeTag, SourceTag } from '../components/Tags'
 import { splitHeadline } from '../format'
 
 export interface DrivingView {
@@ -85,6 +85,7 @@ export default function DrivingScreen({ view, listening, speaking, onMic, micAva
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {result && <ConfidenceTag value={result.confidence} big />}
                 {result && <SourceTag source={result.source} big />}
+                {result && <ModeTag mode={result.mode} big />}
               </div>
             </>
           )}

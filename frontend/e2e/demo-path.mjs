@@ -99,6 +99,7 @@ await step('driving: the event tip is spoken unasked; "no" dismisses it', async 
   const said = await spoken()
   expect(said.at(-1).includes('Madison Square Garden') && said.at(-1).endsWith('Want directions? Say yes or no.'), `spoken: ${said.at(-1)}`)
   await waitText('HEADS UP')
+  expect((await phoneText()).includes('Start navigation to Madison Square Garden?'), 'confirm should name the venue')
   await shot('2a-driving-heads-up')
   await micOpen()
   await say('no')
@@ -221,6 +222,31 @@ await step('plan a shift: busiest hours on past Saturdays (not a forecast)', asy
   await waitText('BUSIEST HOURS ON PAST SATURDAYS')
   expect((await phoneText()).includes('not a forecast'), 'historical framing')
   await shot('6-plan-a-shift')
+})
+
+await step('AI outage: rule-based backup answer, still grounded, clearly labelled', async () => {
+  await page.evaluate(() => [...document.querySelectorAll('aside label')].find((l) => l.innerText.includes('Simulate AI outage')).querySelector('input').click())
+  await click('.phone', 'Back')
+  await click('.phone', 'Back')
+  await waitText('today')
+  await page.type('.phone input', 'How much have I made tonight?')
+  await page.keyboard.press('Enter')
+  await waitText('Backup answer')
+  const t = await phoneText()
+  expect(t.includes("You've made $149.59 on 9 trips"), `backup answer: ${t.slice(-300)}`)
+  await shot('7-backup-answer')
+  const trace = await page.evaluate(() => document.querySelector('aside').innerText)
+  expect(trace.includes('rule-based backup'), 'trace should say rule-based backup')
+  await page.evaluate(() => [...document.querySelectorAll('aside label')].find((l) => l.innerText.includes('Simulate AI outage')).querySelector('input').click())
+})
+
+await step('metrics: the demo run is counted in the event log', async () => {
+  const aside = await page.evaluate(() => document.querySelector('aside').innerText)
+  const ev = await page.evaluate(() => JSON.parse(localStorage.getItem('shift-companion-events') ?? '[]').map((e) => e.name))
+  for (const n of ['tip_shown', 'tip_dismissed', 'ask', 'confirm', 'route_started', 'break_shown', 'trip_opened', 'feedback_saved']) {
+    expect(ev.includes(n), `missing event ${n}`)
+  }
+  expect(aside.includes('METRICS · THIS DEVICE') || aside.includes('Metrics · this device'), 'metrics panel')
 })
 
 await step('no page errors', async () => {

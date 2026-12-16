@@ -1,4 +1,5 @@
 // Typed client for the FastAPI backend (proxied at /api by Vite).
+import { track } from './metrics'
 
 export type Confidence = 'High' | 'Medium' | 'Low' | 'None'
 
@@ -127,6 +128,10 @@ export interface AskResult {
   retried: boolean
   fell_back: boolean
   latency_ms: number
+  /** 'model' normally; 'rules' when the model was unavailable and a rule-based answer was used */
+  mode?: 'model' | 'rules'
+  cached?: boolean
+  fallback_reason?: string
   tool_calls: { name: string; input: unknown; output?: unknown; error?: string }[]
 }
 
@@ -143,6 +148,10 @@ export interface Turn { q: string; a: string }
 let history: Turn[] = []
 export const resetHistory = () => { history = [] }
 const HISTORY_TURNS = 3
+
+/** Demo control: pretend the model is down, to show the rule-based fallback. */
+let simulateOutage = false
+export const setSimulateOutage = (on: boolean) => { simulateOutage = on }
 
 async function get<T>(path: string, params: Record<string, string | number> = {}): Promise<T> {
   const qs = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]))
@@ -161,18 +170,22 @@ export const api = {
   trips: (now: string, driver_id: string) => get<{ trips: TripView[]; source: string }>('/trips', { now, driver_id }),
   recap: (now: string, driver_id: string) => get<Recap>('/recap', { now, driver_id }),
   plan: (now: string, weekday: string) => get<Plan>('/plan', { now, weekday }),
-  async ask(body: { question: string; now: string; driver_id: string; moving: boolean; screen: string }): Promise<AskResult> {
+  async ask(body: { question: string; now: string; driver_id: string; moving: boolean; screen: string },
+    via: 'voice' | 'text' | 'auto' = 'text'): Promise<AskResult> {
+    const followUp = history.length > 0
     const r = await fetch('/api/ask', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ ...body, history: history.slice(-HISTORY_TURNS) }),
+      body: JSON.stringify({ ...body, history: history.slice(-HISTORY_TURNS), simulate_outage: simulateOutage }),
     })
     if (!r.ok) {
       const detail = await r.json().catch(() => ({}))
       throw new Error(detail.detail ?? `HTTP ${r.status}`)
     }
     const result: AskResult = await r.json()
-    if (!result.fell_back) history = [...history, { q: body.question, a: result.answer }].slice(-HISTORY_TURNS)
+    track('ask', { via, moving: body.moving, screen: body.screen, mode: result.mode ?? 'model', cached: !!result.cached,
+      grounded: result.grounded, retried: result.retried, fell_back: result.fell_back, latency_ms: result.latency_ms, follow_up: followUp })
+    if (!result.fell_back && result.mode !== 'rules') history = [...history, { q: body.question, a: result.answer }].slice(-HISTORY_TURNS)
     // The dev panel listens for this to show the last turn's trace (tools, checks, latency).
     window.dispatchEvent(new CustomEvent('ask-result', { detail: result }))
     return result

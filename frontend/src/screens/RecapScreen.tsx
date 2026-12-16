@@ -7,6 +7,7 @@ import { Chevron } from '../components/Icons'
 import { ConfidenceTag } from '../components/Tags'
 import { clock, money } from '../format'
 import { useApp } from '../state'
+import { duration } from '../nudges'
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
@@ -58,7 +59,7 @@ export default function RecapScreen() {
 
           <div style={{ ...surface, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Stat label="Trips" value={String(r.trips)} />
-            <Stat label="Online" value={sum.online_time ?? '—'} />
+            <Stat label="Online" value={sum.online_time ? duration(sum.online_minutes) : '—'} />
             <Stat label="Per online hour" value={sum.pay_per_online_hour ? money(sum.pay_per_online_hour) : '—'} />
             <Stat label={sum.trips_with_tip_pending ? `Tips (${sum.trips_with_tip_pending} not in yet)` : 'Tips'} value={money(sum.tips ?? 0)} />
           </div>

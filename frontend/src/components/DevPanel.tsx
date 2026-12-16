@@ -1,7 +1,8 @@
 // Demo controls, beside the phone: driver, demo clock, vehicle moving, simulated speech,
 // and the last assistant turn's trace (tools called, grounding checks, latency).
 import { useEffect, useState } from 'react'
-import { api, type AskResult, type Driver } from '../api'
+import { api, setSimulateOutage, type AskResult, type Driver } from '../api'
+import { clearEvents, loadEvents, summarize, type Summary } from '../metrics'
 import { dayClock, isoMinutes } from '../format'
 import { DEFAULT_DRIVER, DEFAULT_NOW, useApp } from '../state'
 import type { VoiceState } from '../voice/useVoice'
@@ -34,6 +35,14 @@ export default function DevPanel({ onSay, voice }: { onSay: (text: string) => vo
   const [drivers, setDrivers] = useState<Driver[]>([])
   const [say, setSay] = useState('')
   const [trace, setTrace] = useState<AskResult | null>(null)
+  const [outage, setOutage] = useState(false)
+  const [m, setM] = useState<Summary>(() => summarize(loadEvents()))
+
+  useEffect(() => {
+    const h = () => setM(summarize(loadEvents()))
+    window.addEventListener('metrics', h)
+    return () => window.removeEventListener('metrics', h)
+  }, [])
 
   useEffect(() => { api.drivers().then(setDrivers).catch(() => setDrivers([])) }, [])
   useEffect(() => {
@@ -106,10 +115,18 @@ export default function DevPanel({ onSay, voice }: { onSay: (text: string) => vo
         </div>
       </form>
 
+      <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
+        <input type="checkbox" checked={outage} onChange={(e) => { setOutage(e.target.checked); setSimulateOutage(e.target.checked) }}
+          style={{ width: 18, height: 18, accentColor: '#E8A24A' }} />
+        <span><strong>Simulate AI outage</strong> <span style={{ color: 'var(--text-2)' }}>(rule-based backup answers)</span></span>
+      </label>
+
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <span style={label}>Last answer · trace</span>
         {trace ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4, color: 'var(--text-2)', lineHeight: 1.45 }}>
+            <div>Answered by: <span style={{ color: trace.mode === 'rules' ? 'var(--warning)' : 'var(--text)' }}>
+              {trace.mode === 'rules' ? 'rule-based backup (model unavailable)' : trace.cached ? 'model · replayed from cache (free)' : 'model'}</span></div>
             <div>Tools: <span style={{ color: 'var(--text)' }}>{trace.tool_calls.map((c) => c.name).join(', ') || 'none'}</span></div>
             <div>Grounded: <span style={{ color: trace.grounded ? '#7FDCC2' : 'var(--warning)' }}>{trace.grounded ? 'yes, every number is in tool output' : 'no'}</span></div>
             <div>Checks: <span style={{ color: 'var(--text)' }}>{trace.fell_back ? 'failed twice, replaced with "no data"' : trace.retried ? 'fixed on retry' : 'passed first try'}</span></div>
@@ -117,6 +134,38 @@ export default function DevPanel({ onSay, voice }: { onSay: (text: string) => vo
           </div>
         ) : <div style={{ color: 'var(--text-2)' }}>Ask something to see which tools ran.</div>}
       </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span style={label}>Metrics · this device</span>
+          <button style={{ ...btn, height: 26, fontSize: 12 }} onClick={clearEvents}>Clear</button>
+        </div>
+        <MetricsTable m={m} />
+      </div>
     </aside>
+  )
+}
+
+const pct = (x: number | null) => (x === null ? '—' : `${Math.round(x * 100)}%`)
+
+/** The experiment plan's metrics (docs/PRODUCT.md), computed from this device's event log. */
+function MetricsTable({ m }: { m: Summary }) {
+  const rows: [string, string][] = [
+    ['Tips shown', `${m.tipsShown} (${m.spokenNudges} spoken)`],
+    ['Tip accepted / dismissed', `${pct(m.tipAcceptRate)} / ${pct(m.tipDismissRate)}`],
+    ['Questions · by voice', `${m.asks} · ${pct(m.voiceShare)}`],
+    ['Follow-ups', pct(m.followUpShare)],
+    ['Grounded · "no data"', `${pct(m.groundedRate)} · ${pct(m.noDataRate)}`],
+    ['Backup answers · cache hits', `${pct(m.rulesFallbackRate)} · ${pct(m.cacheHitRate)}`],
+    ['Median model latency', m.medianLatencyMs === null ? '—' : `${(m.medianLatencyMs / 1000).toFixed(1)} s`],
+    ['Spoken yes / no / unclear', `${m.confirmYes} / ${m.confirmNo} / ${m.confirmUnclear}`],
+    ['Routes · feedback reports', `${m.routes} · ${m.feedback}`],
+  ]
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '3px 10px', color: 'var(--text-2)', lineHeight: 1.45 }}>
+      {rows.map(([k, v]) => (
+        <div key={k} style={{ display: 'contents' }}><span>{k}</span><span style={{ color: 'var(--text)', textAlign: 'right' }}>{v}</span></div>
+      ))}
+    </div>
   )
 }

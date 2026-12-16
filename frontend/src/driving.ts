@@ -4,9 +4,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type AskResult } from './api'
 import { minutesBetween, money } from './format'
-import { BREAK_KEY, SPOKEN_TIP_GAP_MINUTES, breakText, type ShiftData } from './nudges'
+import { BREAK_KEY, SPOKEN_TIP_GAP_MINUTES, breakText, tipDestination, type ShiftData } from './nudges'
 import type { DrivingView } from './screens/DrivingScreen'
 import { useApp } from './state'
+import { track } from './metrics'
 import type { VoiceState } from './voice/useVoice'
 
 const YES = /^(yes|yeah|yep|yup|sure|ok(ay)?|do it|go ahead|start( it)?|please do|let'?s go)\b/i
@@ -63,14 +64,18 @@ export function useDrivingConversation(voice: VoiceState, shift: ShiftData) {
       const answer = parseYesNo(said)
       const zone = cur.result.action.zone
       const tipKey = cur.proactive?.startsWith('tip:') ? cur.proactive.slice(4) : null
+      track('confirm', { answer: answer ?? 'unclear', proactive: !!tipKey })
       if (tipKey && answer === null) {
         // The driver ignored the tip and asked something else: drop the tip, answer the question.
         dispatch({ type: 'dismiss', key: tipKey })
+        track('tip_dismissed', { key: tipKey, surface: 'voice', how: 'asked something else' })
         viewRef.current = EMPTY
         return handleRef.current(said)
       }
-      if (tipKey && answer === 'no') dispatch({ type: 'dismiss', key: tipKey })
+      if (tipKey && answer === 'no') { dispatch({ type: 'dismiss', key: tipKey }); track('tip_dismissed', { key: tipKey, surface: 'voice' }) }
       if (answer === 'yes') {
+        if (tipKey) track('tip_accepted', { key: tipKey, surface: 'voice' })
+        track('route_started', { from: 'voice' })
         dispatch({ type: 'navigate', route: cur.result.action })
         const msg = `Route to ${zone.split('/')[0]} is on the map.`
         setView((v) => ({ ...v, confirming: false, notice: msg }))
@@ -89,7 +94,7 @@ export function useDrivingConversation(voice: VoiceState, shift: ShiftData) {
     setView({ ...EMPTY, question: said, pending: true })
     try {
       const { now, driverId } = clock.current
-      const result = await api.ask({ question: said, now, driver_id: driverId, moving: true, screen: 'map' })
+      const result = await api.ask({ question: said, now, driver_id: driverId, moving: true, screen: 'map' }, 'voice')
       const confirming = !!result.action
       setView({ question: said, result, pending: false, error: null, confirming, notice: null, proactive: null })
       await voice.speak(confirming ? `${result.answer} ${CONFIRM_PROMPT}` : result.answer)
@@ -125,7 +130,7 @@ export function useDrivingConversation(voice: VoiceState, shift: ShiftData) {
     } else if (quiet && tip && !said.current.has(`tip:${tip.key}`)) {
       next = { key: `tip:${tip.key}`, confirm: true, speech: `Heads up. ${tip.headline} Want directions? Say yes or no.`,
         view: { ...EMPTY, proactive: `tip:${tip.key}`, confirming: true,
-          result: nudgeResult(tip.headline, tip.source, tip.confidence, { type: 'navigate', zone_id: tip.zone_id, zone: tip.zone }) } }
+          result: nudgeResult(tip.headline, tip.source, tip.confidence, tipDestination(tip)) } }
     } else if (quiet && pace?.reached && !said.current.has(`goal:${pace.goal}`)) {
       const text = `You've reached your ${money(pace.goal)} goal for tonight.`
       next = { key: `goal:${pace.goal}`, confirm: false, speech: text,
@@ -134,6 +139,8 @@ export function useDrivingConversation(voice: VoiceState, shift: ShiftData) {
     if (!next) return
     said.current.add(next.key)
     lastSpokenAt.current = s.now
+    if (next.key.startsWith('tip:')) track('tip_shown', { key: next.key.slice(4), kind: tip?.kind, surface: 'voice' })
+    else if (next.key.startsWith('break')) track('break_shown', { surface: 'voice' })
     busy.current = true
     setView(next.view)
     const n = next

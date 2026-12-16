@@ -14,6 +14,7 @@ from .db import DATA_DIR
 from .assistant import AssistantError, build_context, get_assistant
 from .proactive import proactive as proactive_tips
 from . import features as F
+from . import fallback as FB
 
 app = FastAPI(title="Shift Companion API", version="0.2.0")
 app.add_middleware(
@@ -126,17 +127,29 @@ class AskRequest(BaseModel):
     screen: str = "map"
     # Earlier turns, oldest first, for follow-up questions ("how far is it?"). Text only.
     history: list[Turn] = []
+    # Demo control: pretend the model is down, to show the rule-based fallback.
+    simulate_outage: bool = False
 
 
 @app.post("/api/ask")
 def ask(req: AskRequest) -> dict:
-    """Ask the assistant. Returns the answer plus the full trace (tool calls, checks)."""
+    """Ask the assistant. Returns the answer plus the full trace (tool calls, checks).
+    mode='model' normally; mode='rules' if the model is unavailable (never a 5xx for that).
+    A repeat of the same question in the same situation is replayed from the cache."""
     if not req.question.strip():
         raise HTTPException(400, "empty question")
     ctx = build_context(_now(req.now), req.driver_id, req.moving, req.screen,
                         history=[(t.q, t.a) for t in req.history[-3:]])
+    q = req.question.strip()
+    if req.simulate_outage:
+        return FB.rules_answer(q, ctx, "simulated outage (demo control)")
+    key = FB.cache_key(q, ctx)
+    if hit := FB.cache_get(key):
+        return hit
     try:
-        assistant = get_assistant()
-        return assistant.ask(req.question.strip(), ctx).to_dict()
+        result = {**get_assistant().ask(q, ctx).to_dict(), "mode": "model", "cached": False}
     except AssistantError as e:
-        raise HTTPException(503, str(e)) from e
+        # The model is unavailable: degrade to rule-based answers instead of failing.
+        return FB.rules_answer(q, ctx, str(e))
+    FB.cache_put(key, result)
+    return result

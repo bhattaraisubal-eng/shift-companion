@@ -43,6 +43,13 @@ export function paceLine(p: GoalPace): string {
   return `${money(p.remaining)} to go · about ${duration(p.minutesToGo)} at tonight's ${money(p.perHour!)}/hr`
 }
 
+/** Where a tip's route goes, named the way the tip names it (the venue for an event,
+ *  not its taxi zone: "Madison Square Garden", not "Penn Station/Madison Sq West"). */
+export function tipDestination(tip: Tip): { type: 'navigate'; zone_id: number; zone: string } {
+  const venue = tip.kind === 'event' ? tip.label.replace(/^Event · /, '') : null
+  return { type: 'navigate', zone_id: tip.zone_id, zone: venue ?? tip.zone }
+}
+
 export function isHidden(key: string, dismissed: Record<string, string>, now: string): boolean {
   const at = dismissed[key]
   const snooze = key === BREAK_KEY ? BREAK_SNOOZE_MINUTES : DISMISS_MINUTES

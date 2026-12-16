@@ -3,7 +3,7 @@ import type { AskResult, ShiftState, Tip } from '../api'
 import { clock } from '../format'
 import { breakText } from '../nudges'
 import { Info, Sparkle } from './Icons'
-import { ConfidenceTag, SourceTag } from './Tags'
+import { ConfidenceTag, ModeTag, SourceTag } from './Tags'
 
 const card: React.CSSProperties = {
   background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 20, padding: 20,
@@ -58,6 +58,7 @@ export function AnswerCard({ result, pending, error, question, onNavigate, onClo
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             <ConfidenceTag value={result.confidence} />
             <SourceTag source={result.source} />
+            <ModeTag mode={result.mode} />
           </div>
         </>
       )}

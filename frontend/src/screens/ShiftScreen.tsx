@@ -6,6 +6,7 @@ import { Chevron } from '../components/Icons'
 import { clock, money } from '../format'
 import { paceLine, type ShiftData } from '../nudges'
 import { useApp } from '../state'
+import { track } from '../metrics'
 
 const GOALS = [150, 200, 250, 300]
 
@@ -48,7 +49,7 @@ export default function ShiftScreen({ shift }: { shift: ShiftData }) {
         {pace && <div style={{ fontSize: 13, color: 'var(--text-2)' }}>{paceLine(pace)}</div>}
         <div style={{ display: 'flex', gap: 8 }} role="group" aria-label="Set tonight's goal">
           {GOALS.map((g) => (
-            <button key={g} onClick={() => dispatch({ type: 'setGoal', goal: g })} aria-pressed={s.goal === g}
+            <button key={g} onClick={() => { dispatch({ type: 'setGoal', goal: g }); track('goal_set', { goal: g }) }} aria-pressed={s.goal === g}
               style={{ flex: 1, height: 44, borderRadius: 999, fontFamily: 'inherit', fontSize: 14, fontWeight: 600, cursor: 'pointer',
                 border: s.goal === g ? 0 : '1px solid var(--border)', background: s.goal === g ? 'var(--accent)' : 'transparent',
                 color: s.goal === g ? 'var(--on-accent)' : 'var(--text)' }}>
