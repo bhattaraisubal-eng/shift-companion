@@ -105,7 +105,7 @@ export default function OnlineScreen({ voice, micRef, shift }: {
       {layer && (
         <div style={{ position: 'relative', margin: '10px 20px 0', fontSize: 11, color: 'var(--text-2)', alignSelf: 'flex-start',
           background: 'rgba(15,17,21,0.78)', borderRadius: 8, padding: '5px 8px', lineHeight: 1.4 }}>
-          Circles: past {layer.weekday} pickups, this hour · dashed: few trips · map © OpenStreetMap contributors
+          Heat: past {layer.weekday} pickups, this hour · faint: few trips · map © OpenStreetMap contributors
         </div>
       )}
 

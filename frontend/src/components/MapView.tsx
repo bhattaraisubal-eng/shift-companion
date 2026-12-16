@@ -1,8 +1,8 @@
 // Street map of NYC with demand circles from the data.
 // Base map: standard OpenStreetMap tiles (no API key; light use within the OSM tile policy;
 // credited in the legend line on the map screen), darkened with a CSS filter to fit the theme. Zone positions are the centre points in data/zones.csv.
-// Circles: average pickups at the demo clock's weekday/hour on past weeks (area ~ pickups);
-// low-confidence zones (< 30 sample trips) get a dashed outline.
+// Heatmap: hexagons shaded by average pickups at the demo clock's weekday/hour on past weeks,
+// spread smoothly from each zone's centre; hexagons near low-sample zones (< 30 trips) are fainter.
 // Route: drawn along streets by the public OSRM demo router when the driver confirms; if
 // that is unreachable, a straight dashed line. A route line only, never turn-by-turn navigation.
 import L from 'leaflet'
@@ -12,7 +12,6 @@ import type { MapZone } from '../api'
 
 const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
 const ACCENT = '#4CC9A6'
-const TOP_N = 12 // only the busiest zones get demand circles, so the map stays calm
 // Keep focus points between the top bar (pills + goal strip) and the bottom card.
 const PAD_TOP_LEFT: L.PointTuple = [36, 190]
 const PAD_BOTTOM_RIGHT: L.PointTuple = [36, 420]
@@ -24,6 +23,63 @@ interface Props {
   targetZoneId: number | null
   targetLabel?: string
   showRoute: boolean
+}
+
+// ---- heatmap geometry -------------------------------------------------------------
+const HEX_R = 280          // metres, centre to corner (~500 m across)
+const SIGMA = 430         // metres: how far a zone's demand spreads
+const MIN_T = 0.2         // don't draw near-empty hexagons
+const M_PER_DEG_LAT = 111320
+
+export interface Hex { corners: L.LatLngTuple[]; t: number; low: boolean }
+
+/** Tile the zones' area with pointy-top hexagons; heat = Gaussian-weighted sum of nearby
+ *  zones' average pickups, scaled 0..1 (with a gentle curve so mid-demand still shows). */
+export function heatHexes(zones: MapZone[]): Hex[] {
+  if (!zones.length) return []
+  const lat0 = zones.reduce((a, z) => a + z.lat, 0) / zones.length
+  const mLon = M_PER_DEG_LAT * Math.cos((lat0 * Math.PI) / 180)
+  const pts = zones.map((z) => ({ x: z.lon * mLon, y: z.lat * M_PER_DEG_LAT, p: z.avg_pickups, low: z.confidence === 'Low' }))
+  const pad = 3 * SIGMA
+  const [x0, x1] = [Math.min(...pts.map((q) => q.x)) - pad, Math.max(...pts.map((q) => q.x)) + pad]
+  const [y0, y1] = [Math.min(...pts.map((q) => q.y)) - pad, Math.max(...pts.map((q) => q.y)) + pad]
+  const w = Math.sqrt(3) * HEX_R
+  const raw: { x: number; y: number; v: number; low: boolean }[] = []
+  for (let row = 0, y = y0; y <= y1; row++, y += 1.5 * HEX_R) {
+    for (let x = x0 + (row % 2 ? w / 2 : 0); x <= x1; x += w) {
+      let v = 0, best = Infinity, low = false
+      for (const q of pts) {
+        const d2 = (q.x - x) ** 2 + (q.y - y) ** 2
+        if (d2 > 9 * SIGMA * SIGMA) continue
+        v += q.p * Math.exp(-d2 / (2 * SIGMA * SIGMA))
+        if (d2 < best) { best = d2; low = q.low }
+      }
+      if (v > 0) raw.push({ x, y, v, low })
+    }
+  }
+  const max = Math.max(1e-9, ...raw.map((h) => h.v))
+  const out: Hex[] = []
+  for (const h of raw) {
+    const t = Math.pow(h.v / max, 0.9)
+    if (t < MIN_T) continue
+    const corners: L.LatLngTuple[] = []
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI / 180) * (60 * i - 30)
+      corners.push([(h.y + HEX_R * Math.sin(a)) / M_PER_DEG_LAT, (h.x + HEX_R * Math.cos(a)) / mLon])
+    }
+    out.push({ corners, t, low: h.low })
+  }
+  return out
+}
+
+/** 0..1 -> amber -> orange -> red. */
+export function heatColor(t: number): string {
+  const stops: [number, [number, number, number]][] = [[0, [245, 196, 81]], [0.5, [240, 128, 60]], [1, [229, 62, 72]]]
+  const i = t <= 0.5 ? 0 : 1
+  const [ta, a] = stops[i], [tb, b] = stops[i + 1]
+  const k = (t - ta) / (tb - ta)
+  const c = a.map((v, j) => Math.round(v + (b[j] - v) * k))
+  return `rgb(${c[0]}, ${c[1]}, ${c[2]})`
 }
 
 const routeCache = new Map<string, L.LatLngTuple[] | null>()
@@ -69,27 +125,21 @@ export default function MapView({ zones, driverZoneId, targetZoneId, targetLabel
     return () => { m.stop(); m.off(); m.remove(); map.current = null; layers.current = null }
   }, [])
 
-  // Demand circles.
+  // Demand heatmap: hexagons shaded by past pickups nearby (see heatHexes).
+  const hexes = useMemo(() => heatHexes(zones), [zones])
   useEffect(() => {
     const g = layers.current?.demand
     if (!g) return
     g.clearLayers()
-    const max = Math.max(1, ...zones.map((z) => z.avg_pickups))
-    const busiest = new Set([...zones].sort((a, b) => b.avg_pickups - a.avg_pickups).slice(0, TOP_N).map((z) => z.zone_id))
-    for (const z of zones) {
-      if (!busiest.has(z.zone_id) || z.zone_id === targetZoneId) {
-        L.circleMarker([z.lat, z.lon], { radius: 3, stroke: false, fillColor: '#A3AAB8', fillOpacity: 0.3, interactive: false }).addTo(g)
-        continue
-      }
-      const hot = z.avg_pickups / max
-      const low = z.confidence === 'Low'
-      L.circle([z.lat, z.lon], {
-        radius: 90 + 330 * Math.sqrt(hot), // metres; area grows with pickups
-        stroke: low, color: '#A3AAB8', opacity: 0.5, weight: 1.5, dashArray: low ? '3 5' : undefined,
-        fillColor: ACCENT, fillOpacity: 0.12 + 0.28 * hot, interactive: false,
+    const renderer = L.canvas({ padding: 0.5 })
+    for (const h of hexes) {
+      L.polygon(h.corners, {
+        renderer, interactive: false,
+        stroke: true, color: '#0F1115', weight: 1.2, opacity: 0.7,
+        fillColor: heatColor(h.t), fillOpacity: (0.08 + 0.6 * h.t) * (h.low ? 0.5 : 1),
       }).addTo(g)
     }
-  }, [zones, targetZoneId])
+  }, [hexes])
 
   // Driver, target highlight and label, and the camera.
   useEffect(() => {

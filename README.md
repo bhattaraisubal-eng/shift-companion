@@ -27,7 +27,7 @@ Drivers make money decisions all shift: where to wait, whether an event is worth
 | Map + proactive tip | Driving: spoken heads-up | Driving: voice answer |
 |---|---|---|
 | ![Online screen with proactive tip](docs/screenshots/1-online-proactive-tip.png) | ![Driving mode heads-up](docs/screenshots/2a-driving-heads-up.png) | ![Driving mode voice answer](docs/screenshots/2-driving-voice-answer.png) |
-| Demand circles from past trips at this hour, a goal-pace strip, and an unprompted tip with a source line. | The same tip, spoken when driving starts. Navigation waits for "yes". | "Where's busiest in the next hour?" Short answer, confidence, source, then a spoken confirmation. |
+| A demand heatmap (hexagons shaded by past pickups at this hour) on real streets, a goal-pace strip, and an unprompted tip with a source line. | The same tip, spoken when driving starts. Navigation waits for "yes". | "Where's busiest in the next hour?" Short answer, confidence, source, then a spoken confirmation. |
 
 | Trip pay explained | Tonight | Shift recap |
 |---|---|---|
@@ -116,7 +116,7 @@ Open http://localhost:5173. The demo controls beside the phone set the driver, t
 
 Without an API key the app still runs: questions get rule-based backup answers.
 
-The street map uses OpenStreetMap tiles, and confirmed routes are drawn along streets by the public OSRM router. Neither needs a key, but both need internet. Offline, the demand circles still draw and a route falls back to a straight line.
+The street map uses OpenStreetMap tiles, and confirmed routes are drawn along streets by the public OSRM router. Neither needs a key, but both need internet. Offline, the demand heatmap still draws and a route falls back to a straight line.
 
 | Command | What it runs | Cost |
 |---|---|---|
