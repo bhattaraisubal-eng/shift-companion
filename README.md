@@ -116,6 +116,8 @@ Open http://localhost:5173. The demo controls beside the phone set the driver, t
 
 Without an API key the app still runs: questions get rule-based backup answers.
 
+The street map uses OpenStreetMap tiles, and confirmed routes are drawn along streets by the public OSRM router. Neither needs a key, but both need internet. Offline, the demand circles still draw and a route falls back to a straight line.
+
 | Command | What it runs | Cost |
 |---|---|---|
 | `make test` | 90 backend tests: tools checked against the data, grounding checker, assistant guardrails (with a fake model), fallback, cache | free |

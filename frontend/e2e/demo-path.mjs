@@ -52,6 +52,9 @@ const say = (t) => page.evaluate((x) => window.__voice.say(x), t)
 const shot = async (name, sel = '.phone') => {
   if (!shotsDir) return
   await new Promise((r) => setTimeout(r, 400))
+  // Let the street map finish loading tiles (and fly to its view) before the picture.
+  await page.waitForFunction(() => ![...document.querySelectorAll('.leaflet-tile')].some((t) => !t.classList.contains('leaflet-tile-loaded')), { timeout: 8000 }).catch(() => {})
+  await new Promise((r) => setTimeout(r, 600))
   await (await page.$(sel)).screenshot({ path: `${shotsDir}/${name}.png` })
 }
 

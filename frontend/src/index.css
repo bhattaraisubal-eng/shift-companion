@@ -43,3 +43,24 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 @keyframes bar { 0%, 100% { transform: scaleY(0.4); } 50% { transform: scaleY(1); } }
 .bar-anim { animation: bar 0.9s ease-in-out infinite; transform-origin: center; }
 @media (prefers-reduced-motion: reduce) { .bar-anim { animation: none; } }
+
+/* Street map (Leaflet) */
+.leaflet-container { background: var(--map-bg); font-family: inherit; }
+/* Light OSM tiles -> dark map that matches the app (#0F1115 / #1A1D24 family). */
+.leaflet-tile-pane { filter: invert(100%) hue-rotate(180deg) grayscale(100%) brightness(68%) contrast(105%); }
+.driver-dot {
+  width: 18px; height: 18px; margin: 13px; border-radius: 50%; background: #F2F4F7;
+  border: 3px solid #0F1115; box-shadow: 0 0 0 4px rgba(242, 244, 247, 0.25);
+  animation: driver-pulse 2.4s ease-out infinite;
+}
+@keyframes driver-pulse {
+  0% { box-shadow: 0 0 0 4px rgba(242, 244, 247, 0.3); }
+  70% { box-shadow: 0 0 0 16px rgba(242, 244, 247, 0); }
+  100% { box-shadow: 0 0 0 4px rgba(242, 244, 247, 0); }
+}
+@media (prefers-reduced-motion: reduce) { .driver-dot { animation: none; } }
+.leaflet-tooltip.map-label {
+  background: var(--surface); color: #7FDCC2; border: 1px solid var(--border); border-radius: 8px;
+  font-size: 12px; font-weight: 600; padding: 6px 10px; box-shadow: none; white-space: nowrap;
+}
+.leaflet-tooltip.map-label::before { display: none; }

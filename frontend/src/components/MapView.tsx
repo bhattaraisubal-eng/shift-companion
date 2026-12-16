@@ -1,15 +1,22 @@
-// SVG map from zone centre points (data/zones.csv). No map API.
-// Circles: average pickups at the demo clock's weekday/hour on past weeks (area ~ pickups).
-// Low-confidence zones (< 30 sample trips) get a dashed outline.
-import { useMemo } from 'react'
+// Street map of NYC with demand circles from the data.
+// Base map: standard OpenStreetMap tiles (no API key; light use within the OSM tile policy;
+// credited in the legend line on the map screen), darkened with a CSS filter to fit the theme. Zone positions are the centre points in data/zones.csv.
+// Circles: average pickups at the demo clock's weekday/hour on past weeks (area ~ pickups);
+// low-confidence zones (< 30 sample trips) get a dashed outline.
+// Route: drawn along streets by the public OSRM demo router when the driver confirms; if
+// that is unreachable, a straight dashed line. A route line only, never turn-by-turn navigation.
+import L from 'leaflet'
+import 'leaflet/dist/leaflet.css'
+import { useEffect, useMemo, useRef } from 'react'
 import type { MapZone } from '../api'
 
-const W = 390
-const H = 844
-const LON_SCALE = Math.cos((40.75 * Math.PI) / 180) // equirectangular correction at NYC
-// Where the focus points should sit on screen: between the top bar and the bottom card.
-const FOCUS = { x0: 40, x1: 350, y0: 150, y1: 430 }
-const MIN_SPAN_DEG = 0.03 // never zoom in further than ~2 miles across
+const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+const ACCENT = '#4CC9A6'
+const TOP_N = 12 // only the busiest zones get demand circles, so the map stays calm
+// Keep focus points between the top bar (pills + goal strip) and the bottom card.
+const PAD_TOP_LEFT: L.PointTuple = [36, 190]
+const PAD_BOTTOM_RIGHT: L.PointTuple = [36, 420]
+const MIDTOWN: L.LatLngTuple = [40.754, -73.984]
 
 interface Props {
   zones: MapZone[]
@@ -17,96 +24,120 @@ interface Props {
   targetZoneId: number | null
   targetLabel?: string
   showRoute: boolean
-  focusZoneIds?: number[]
+}
+
+const routeCache = new Map<string, L.LatLngTuple[] | null>()
+
+/** Street route between two points from the OSRM demo server; null if unavailable. */
+async function streetRoute(a: MapZone, b: MapZone, signal: AbortSignal): Promise<L.LatLngTuple[] | null> {
+  const key = `${a.zone_id}-${b.zone_id}`
+  if (routeCache.has(key)) return routeCache.get(key)!
+  try {
+    const url = `https://router.project-osrm.org/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=full&geometries=geojson`
+    const r = await fetch(url, { signal })
+    const j = await r.json()
+    const coords: [number, number][] | undefined = j?.routes?.[0]?.geometry?.coordinates
+    const line = coords?.length ? coords.map(([lon, lat]) => [lat, lon] as L.LatLngTuple) : null
+    routeCache.set(key, line)
+    return line
+  } catch {
+    if (signal.aborted) throw new Error('aborted')
+    return null
+  }
 }
 
 export default function MapView({ zones, driverZoneId, targetZoneId, targetLabel, showRoute }: Props) {
+  const el = useRef<HTMLDivElement>(null)
+  const map = useRef<L.Map | null>(null)
+  const layers = useRef<{ demand: L.LayerGroup; focus: L.LayerGroup; route: L.LayerGroup } | null>(null)
+
   const byId = useMemo(() => new Map(zones.map((z) => [z.zone_id, z])), [zones])
   const driver = driverZoneId != null ? byId.get(driverZoneId) : undefined
   const target = targetZoneId != null ? byId.get(targetZoneId) : undefined
 
-  const project = useMemo(() => {
+  // Create the map once.
+  useEffect(() => {
+    if (!el.current) return
+    const m = L.map(el.current, {
+      zoomControl: false, attributionControl: false, zoomSnap: 0.25, minZoom: 10, maxZoom: 17,
+      // Animated zoom can fire after the map is removed (switching screens mid-zoom) and crash.
+      zoomAnimation: false,
+    }).setView(MIDTOWN, 13)
+    L.tileLayer(TILES, { maxZoom: 19 }).addTo(m)
+    layers.current = { demand: L.layerGroup().addTo(m), focus: L.layerGroup().addTo(m), route: L.layerGroup().addTo(m) }
+    map.current = m
+    return () => { m.stop(); m.off(); m.remove(); map.current = null; layers.current = null }
+  }, [])
+
+  // Demand circles.
+  useEffect(() => {
+    const g = layers.current?.demand
+    if (!g) return
+    g.clearLayers()
+    const max = Math.max(1, ...zones.map((z) => z.avg_pickups))
+    const busiest = new Set([...zones].sort((a, b) => b.avg_pickups - a.avg_pickups).slice(0, TOP_N).map((z) => z.zone_id))
+    for (const z of zones) {
+      if (!busiest.has(z.zone_id) || z.zone_id === targetZoneId) {
+        L.circleMarker([z.lat, z.lon], { radius: 3, stroke: false, fillColor: '#A3AAB8', fillOpacity: 0.3, interactive: false }).addTo(g)
+        continue
+      }
+      const hot = z.avg_pickups / max
+      const low = z.confidence === 'Low'
+      L.circle([z.lat, z.lon], {
+        radius: 90 + 330 * Math.sqrt(hot), // metres; area grows with pickups
+        stroke: low, color: '#A3AAB8', opacity: 0.5, weight: 1.5, dashArray: low ? '3 5' : undefined,
+        fillColor: ACCENT, fillOpacity: 0.12 + 0.28 * hot, interactive: false,
+      }).addTo(g)
+    }
+  }, [zones, targetZoneId])
+
+  // Driver, target highlight and label, and the camera.
+  useEffect(() => {
+    const m = map.current
+    const g = layers.current?.focus
+    if (!m || !g) return
+    g.clearLayers()
+    if (target) {
+      L.circle([target.lat, target.lon], { radius: 420, stroke: false, fillColor: ACCENT, fillOpacity: 0.16, interactive: false }).addTo(g)
+      L.circle([target.lat, target.lon], { radius: 200, color: ACCENT, weight: 2, opacity: 0.9, fillColor: ACCENT, fillOpacity: 0.3, interactive: false }).addTo(g)
+      if (targetLabel) {
+        L.tooltip({ permanent: true, direction: 'top', offset: [0, -14], className: 'map-label', interactive: false })
+          .setLatLng([target.lat, target.lon]).setContent(targetLabel.replace(/[<>&]/g, '')).addTo(g)
+      }
+    }
+    if (driver) {
+      L.marker([driver.lat, driver.lon], {
+        icon: L.divIcon({ className: '', html: '<div class="driver-dot"></div>', iconSize: [44, 44], iconAnchor: [22, 22] }),
+        interactive: false, keyboard: false,
+      }).addTo(g)
+    }
     const pts = [driver, target].filter(Boolean) as MapZone[]
-    const base = pts.length ? pts : zones.filter((z) => z.borough === 'Manhattan')
-    if (!base.length) return () => [W / 2, H / 2] as [number, number]
-    const xs = base.map((z) => z.lon * LON_SCALE)
-    const ys = base.map((z) => z.lat)
-    let [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
-    const cx = (minX + maxX) / 2
-    const cy = (minY + maxY) / 2
-    const spanX = Math.max(maxX - minX, MIN_SPAN_DEG)
-    const spanY = Math.max(maxY - minY, MIN_SPAN_DEG)
-    const scale = Math.min((FOCUS.x1 - FOCUS.x0) / spanX, (FOCUS.y1 - FOCUS.y0) / spanY)
-    const sx = (FOCUS.x0 + FOCUS.x1) / 2
-    const sy = (FOCUS.y0 + FOCUS.y1) / 2
-    return (z: { lat: number; lon: number }): [number, number] => [
-      sx + (z.lon * LON_SCALE - cx) * scale,
-      sy - (z.lat - cy) * scale,
-    ]
-  }, [driver, target, zones])
+    if (pts.length) {
+      const b = L.latLngBounds(pts.map((z) => [z.lat, z.lon] as L.LatLngTuple)).pad(0.15)
+      m.fitBounds(b, { paddingTopLeft: PAD_TOP_LEFT, paddingBottomRight: PAD_BOTTOM_RIGHT, maxZoom: pts.length > 1 ? 14.5 : 14, animate: true })
+    }
+  }, [driver, target, targetLabel])
 
-  const maxPickups = Math.max(1, ...zones.map((z) => z.avg_pickups))
-  const radius = (p: number) => 8 + 30 * Math.sqrt(p / maxPickups)
-  // Only the busiest zones get demand circles; the rest are faint dots, so the map stays calm.
-  const TOP_N = 12
-  const busiest = new Set([...zones].sort((a, b) => b.avg_pickups - a.avg_pickups).slice(0, TOP_N).map((z) => z.zone_id))
+  // Route along streets, once the driver has confirmed.
+  useEffect(() => {
+    const m = map.current
+    const g = layers.current?.route
+    if (!m || !g) return
+    g.clearLayers()
+    if (!showRoute || !driver || !target) return
+    const ctrl = new AbortController()
+    streetRoute(driver, target, ctrl.signal).then((line) => {
+      if (ctrl.signal.aborted) return
+      if (line) {
+        L.polyline(line, { color: '#0F1115', weight: 9, opacity: 0.9, interactive: false }).addTo(g)
+        L.polyline(line, { color: ACCENT, weight: 5, opacity: 1, interactive: false }).addTo(g)
+        m.fitBounds(L.latLngBounds(line).pad(0.1), { paddingTopLeft: PAD_TOP_LEFT, paddingBottomRight: PAD_BOTTOM_RIGHT, maxZoom: 15 })
+      } else {
+        L.polyline([[driver.lat, driver.lon], [target.lat, target.lon]], { color: ACCENT, weight: 3, dashArray: '6 8', interactive: false }).addTo(g)
+      }
+    }).catch(() => {})
+    return () => ctrl.abort()
+  }, [showRoute, driver, target])
 
-  const [dx, dy] = driver ? project(driver) : [W / 2, 520]
-  const [tx, ty] = target ? project(target) : [0, 0]
-
-  return (
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: 'absolute', inset: 0 }} aria-hidden="true">
-      <rect width={W} height={H} fill="var(--map-bg)" />
-      {/* Decorative street grid, roughly Manhattan's 29° tilt. Not real streets. */}
-      <g stroke="#232833" strokeWidth={10} fill="none">
-        <path d="M-10 210 L400 170" /><path d="M-10 420 L400 470" /><path d="M-10 640 L400 600" />
-        <path d="M90 -10 L120 860" /><path d="M250 -10 L230 860" />
-      </g>
-      <g stroke="#1C2028" strokeWidth={4} fill="none">
-        <path d="M-10 320 L400 300" /><path d="M-10 530 L400 540" /><path d="M330 -10 L350 860" /><path d="M30 -10 L10 860" />
-      </g>
-
-      {zones.map((z) => {
-        const [x, y] = project(z)
-        if (x < -80 || x > W + 80 || y < -80 || y > H + 80) return null
-        if (!busiest.has(z.zone_id) || z.zone_id === targetZoneId) {
-          return <circle key={z.zone_id} cx={x} cy={y} r={3} fill="#A3AAB8" opacity={0.25} />
-        }
-        const r = radius(z.avg_pickups)
-        const hot = z.avg_pickups / maxPickups
-        const low = z.confidence === 'Low'
-        return (
-          <g key={z.zone_id}>
-            <circle cx={x} cy={y} r={r} fill="#4CC9A6" opacity={0.08 + 0.18 * hot} />
-            {low && <circle cx={x} cy={y} r={r} fill="none" stroke="#A3AAB8" strokeOpacity={0.4} strokeDasharray="3 4" />}
-          </g>
-        )
-      })}
-
-      {target && (
-        <>
-          <circle cx={tx} cy={ty} r={95} fill="#4CC9A6" opacity={0.22} />
-          <circle cx={tx} cy={ty} r={50} fill="#4CC9A6" opacity={0.3} />
-        </>
-      )}
-      {target && showRoute && driver && (
-        <path d={`M${dx} ${dy} L${tx} ${ty}`} stroke="#4CC9A6" strokeWidth={3} strokeDasharray="6 7" />
-      )}
-      {driver && (
-        <>
-          <circle cx={dx} cy={dy} r={11} fill="#F2F4F7" />
-          <circle cx={dx} cy={dy} r={20} fill="none" stroke="#F2F4F7" strokeOpacity={0.35} strokeWidth={2} />
-        </>
-      )}
-      {target && targetLabel && (
-        <foreignObject x={Math.min(Math.max(tx - 140, 8), W - 288)} y={ty - 78} width={280} height={32}>
-          <div style={{
-            background: 'var(--surface)', color: '#7FDCC2', fontSize: 12, fontWeight: 600,
-            padding: '6px 10px', borderRadius: 8, width: 'max-content', maxWidth: 280,
-            whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', margin: '0 auto',
-          }}>{targetLabel}</div>
-        </foreignObject>
-      )}
-    </svg>
-  )
+  return <div ref={el} aria-hidden="true" style={{ position: 'absolute', inset: 0, zIndex: 0, background: 'var(--map-bg)' }} />
 }
