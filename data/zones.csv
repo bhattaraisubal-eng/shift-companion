@@ -1,0 +1,71 @@
+LocationID,Zone,Borough,lat,lon,profile,service_zone
+4,Alphabet City,Manhattan,40.7258,-73.9776,nightlife,Yellow Zone
+13,Battery Park City,Manhattan,40.7116,-74.0158,res_m,Yellow Zone
+24,Bloomingdale,Manhattan,40.799,-73.968,res_m,Yellow Zone
+41,Central Harlem,Manhattan,40.809,-73.947,res_m,Yellow Zone
+43,Central Park,Manhattan,40.782,-73.965,tourist,Yellow Zone
+45,Chinatown,Manhattan,40.7158,-73.997,res_m,Yellow Zone
+48,Clinton East,Manhattan,40.762,-73.989,nightlife,Yellow Zone
+50,Clinton West,Manhattan,40.766,-73.996,res_m,Yellow Zone
+68,East Chelsea,Manhattan,40.745,-73.999,res_m,Yellow Zone
+74,East Harlem North,Manhattan,40.801,-73.938,res_m,Yellow Zone
+75,East Harlem South,Manhattan,40.792,-73.944,res_m,Yellow Zone
+79,East Village,Manhattan,40.727,-73.985,nightlife,Yellow Zone
+87,Financial District North,Manhattan,40.708,-74.007,office,Yellow Zone
+88,Financial District South,Manhattan,40.704,-74.013,office,Yellow Zone
+90,Flatiron,Manhattan,40.741,-73.99,office,Yellow Zone
+100,Garment District,Manhattan,40.753,-73.99,office,Yellow Zone
+107,Gramercy,Manhattan,40.737,-73.984,res_m,Yellow Zone
+113,Greenwich Village North,Manhattan,40.732,-73.997,nightlife,Yellow Zone
+114,Greenwich Village South,Manhattan,40.728,-74.0,nightlife,Yellow Zone
+125,Hudson Sq,Manhattan,40.726,-74.008,res_m,Yellow Zone
+137,Kips Bay,Manhattan,40.741,-73.978,res_m,Yellow Zone
+140,Lenox Hill East,Manhattan,40.766,-73.956,res_m,Yellow Zone
+141,Lenox Hill West,Manhattan,40.768,-73.964,res_m,Yellow Zone
+142,Lincoln Square East,Manhattan,40.773,-73.982,tourist,Yellow Zone
+143,Lincoln Square West,Manhattan,40.776,-73.988,res_m,Yellow Zone
+144,Little Italy/NoLiTa,Manhattan,40.721,-73.996,nightlife,Yellow Zone
+148,Lower East Side,Manhattan,40.717,-73.986,nightlife,Yellow Zone
+151,Manhattan Valley,Manhattan,40.798,-73.965,res_m,Yellow Zone
+158,Meatpacking/West Village West,Manhattan,40.738,-74.007,nightlife,Yellow Zone
+161,Midtown Center,Manhattan,40.758,-73.978,office,Yellow Zone
+162,Midtown East,Manhattan,40.756,-73.97,office,Yellow Zone
+163,Midtown North,Manhattan,40.764,-73.978,office,Yellow Zone
+164,Midtown South,Manhattan,40.749,-73.985,office,Yellow Zone
+166,Morningside Heights,Manhattan,40.81,-73.961,res_m,Yellow Zone
+170,Murray Hill,Manhattan,40.748,-73.977,office,Yellow Zone
+186,Penn Station/Madison Sq West,Manhattan,40.75,-73.993,office,Yellow Zone
+211,SoHo,Manhattan,40.723,-74.002,nightlife,Yellow Zone
+229,Sutton Place/Turtle Bay North,Manhattan,40.757,-73.964,office,Yellow Zone
+230,Times Sq/Theatre District,Manhattan,40.759,-73.986,tourist,Yellow Zone
+231,TriBeCa/Civic Center,Manhattan,40.717,-74.007,res_m,Yellow Zone
+233,UN/Turtle Bay South,Manhattan,40.75,-73.97,office,Yellow Zone
+234,Union Sq,Manhattan,40.736,-73.991,nightlife,Yellow Zone
+236,Upper East Side North,Manhattan,40.778,-73.953,res_m,Yellow Zone
+237,Upper East Side South,Manhattan,40.771,-73.96,res_m,Yellow Zone
+238,Upper West Side North,Manhattan,40.793,-73.972,res_m,Yellow Zone
+239,Upper West Side South,Manhattan,40.784,-73.978,res_m,Yellow Zone
+246,West Chelsea/Hudson Yards,Manhattan,40.752,-74.003,tourist,Yellow Zone
+249,West Village,Manhattan,40.734,-74.004,nightlife,Yellow Zone
+261,World Trade Center,Manhattan,40.711,-74.012,office,Yellow Zone
+262,Yorkville East,Manhattan,40.776,-73.945,res_m,Yellow Zone
+263,Yorkville West,Manhattan,40.78,-73.95,res_m,Yellow Zone
+17,Bedford,Brooklyn,40.691,-73.956,res_o,Boro Zone
+25,Boerum Hill,Brooklyn,40.686,-73.985,res_o,Boro Zone
+33,Brooklyn Heights,Brooklyn,40.696,-73.995,res_o,Boro Zone
+61,Crown Heights North,Brooklyn,40.674,-73.945,res_o,Boro Zone
+65,Downtown Brooklyn/MetroTech,Brooklyn,40.693,-73.986,res_o,Boro Zone
+66,DUMBO/Vinegar Hill,Brooklyn,40.703,-73.988,res_o,Boro Zone
+80,East Williamsburg,Brooklyn,40.714,-73.937,nightlife,Boro Zone
+97,Fort Greene,Brooklyn,40.69,-73.974,res_o,Boro Zone
+112,Greenpoint,Brooklyn,40.73,-73.951,res_o,Boro Zone
+181,Park Slope,Brooklyn,40.672,-73.978,res_o,Boro Zone
+255,Williamsburg (North Side),Brooklyn,40.719,-73.957,nightlife,Boro Zone
+256,Williamsburg (South Side),Brooklyn,40.709,-73.96,nightlife,Boro Zone
+7,Astoria,Queens,40.764,-73.923,res_o,Boro Zone
+129,Jackson Heights,Queens,40.755,-73.884,res_o,Boro Zone
+132,JFK Airport,Queens,40.6413,-73.7781,airport,Airports
+138,LaGuardia Airport,Queens,40.7769,-73.874,airport,Airports
+146,Long Island City/Queens Plaza,Queens,40.75,-73.94,res_o,Boro Zone
+226,Sunnyside,Queens,40.743,-73.921,res_o,Boro Zone
+247,West Concourse,Bronx,40.829,-73.923,res_o,Boro Zone

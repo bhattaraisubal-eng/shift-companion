@@ -1,0 +1,33 @@
+/* Design tokens from CLAUDE.md / mockups */
+:root {
+  --bg: #0F1115;
+  --map-bg: #14171D;
+  --surface: #1A1D24;
+  --border: #2A2F3A;
+  --text: #F2F4F7;
+  --text-2: #A3AAB8;
+  --accent: #4CC9A6;
+  --on-accent: #0F1115;
+  --warning: #E8A24A;
+  --r-card: 22px;
+  --r-btn: 14px;
+  --r-pill: 999px;
+  font-family: Inter, system-ui, sans-serif;
+  color: var(--text);
+  background: #05060A;
+  -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: flex; justify-content: center; align-items: flex-start; }
+button { font-family: inherit; }
+
+/* Phone frame: 390x844 so the demo runs in desktop Chrome */
+.phone {
+  width: 390px;
+  height: 844px;
+  background: var(--bg);
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
